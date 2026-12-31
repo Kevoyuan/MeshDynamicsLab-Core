@@ -1,0 +1,177 @@
+{
+  "scope": "development microbench, not full solver performance",
+  "machine": {
+    "platform": "macOS-27.4-arm64-arm-64bit",
+    "machine": "arm64",
+    "processor": "arm",
+    "cpu_count_logical": 8,
+    "num_threads_configured": 2,
+    "env_threads": {
+      "OMP_NUM_THREADS": "2",
+      "OPENBLAS_NUM_THREADS": "2",
+      "VECLIB_MAXIMUM_THREADS": "2",
+      "MKL_NUM_THREADS": "2"
+    },
+    "threadpool_info": [
+      {
+        "user_api": "blas",
+        "internal_api": "openblas",
+        "prefix": "libopenblas",
+        "num_threads": 2,
+        "version": "0.3.23.dev",
+        "threading_layer": "pthreads",
+        "architecture": "armv8"
+      },
+      {
+        "user_api": "blas",
+        "internal_api": "openblas",
+        "prefix": "libopenblas",
+        "num_threads": 2,
+        "version": "0.3.21.dev",
+        "threading_layer": "pthreads",
+        "architecture": "armv8"
+      }
+    ],
+    "python_version": "3.9.6",
+    "numpy_version": "1.26.3",
+    "scipy_version": "1.12.0",
+    "dtype": "float64"
+  },
+  "repeats": 9,
+  "cases": [
+    {
+      "input": "probe_20k_taper_rot_perm.npz",
+      "sha256": "6cef9264ceb60ba3b5885ef5ce7f5709043d4832c93ab5b1a5481afc2c64ceba",
+      "dof": 19992,
+      "nnz": 819198,
+      "tets": 34476,
+      "min_j": 1.0127769999999978,
+      "formats": {
+        "csc": {
+          "spmv_ms": {
+            "median_ms": 0.42528124999999944,
+            "min_ms": 0.42280737500000054,
+            "max_ms": 0.43350525000000056
+          },
+          "matrix_bytes": 9910348,
+          "max_relative_operator_error": 0.0
+        },
+        "csr": {
+          "spmv_ms": {
+            "median_ms": 0.3769426250000013,
+            "min_ms": 0.3749791250000009,
+            "max_ms": 0.38240624999999473
+          },
+          "matrix_bytes": 9910348,
+          "max_relative_operator_error": 0.0,
+          "conversion_ms": {
+            "median_ms": 1.673457999999961,
+            "min_ms": 1.6000840000000016,
+            "max_ms": 2.5079999999999547
+          },
+          "symbolic_setup_ms": 37.637958000000026,
+          "numeric_refresh_ms": {
+            "median_ms": 1.8567499999999626,
+            "min_ms": 1.839332999999943,
+            "max_ms": 1.9639169999999817
+          },
+          "extra_symbolic_bytes": 10729546,
+          "second_state_min_j": 1.0047509999999993,
+          "ordinary_break_even_matvecs": 34.619478729484456,
+          "reusable_break_even_matvecs": 38.4113118649948
+        },
+        "bsr3": {
+          "spmv_ms": {
+            "median_ms": 0.4844896250000008,
+            "min_ms": 0.48156250000000456,
+            "max_ms": 0.4960625000000052
+          },
+          "matrix_bytes": 6944332,
+          "max_relative_operator_error": 0.0,
+          "conversion_ms": {
+            "median_ms": 3.6223750000000665,
+            "min_ms": 3.4384580000000886,
+            "max_ms": 4.308042000000012
+          },
+          "symbolic_setup_ms": 36.489708000000064,
+          "numeric_refresh_ms": {
+            "median_ms": 1.8672089999999253,
+            "min_ms": 1.8487499999999546,
+            "max_ms": 1.938749999999989
+          },
+          "extra_symbolic_bytes": 10729546,
+          "second_state_min_j": 1.0047509999999993,
+          "ordinary_break_even_matvecs": null,
+          "reusable_break_even_matvecs": null
+        }
+      }
+    },
+    {
+      "input": "probe_50k_taper_rot_perm.npz",
+      "sha256": "4d8ec9b314d8d3c065ec927751ccacff8ae9a69c47cbb262b26a4a2ce2b51a47",
+      "dof": 50901,
+      "nnz": 2139003,
+      "tets": 91368,
+      "min_j": 1.0127769999999967,
+      "formats": {
+        "csc": {
+          "spmv_ms": {
+            "median_ms": 1.0738228749999912,
+            "min_ms": 1.0667656250000213,
+            "max_ms": 1.0827447500000031
+          },
+          "matrix_bytes": 25871644,
+          "max_relative_operator_error": 0.0
+        },
+        "csr": {
+          "spmv_ms": {
+            "median_ms": 0.9644843750000187,
+            "min_ms": 0.9575365000000224,
+            "max_ms": 0.9686874999999817
+          },
+          "matrix_bytes": 25871644,
+          "max_relative_operator_error": 0.0,
+          "conversion_ms": {
+            "median_ms": 5.0739579999998785,
+            "min_ms": 4.985415999999798,
+            "max_ms": 5.630208999999997
+          },
+          "symbolic_setup_ms": 104.37529199999985,
+          "numeric_refresh_ms": {
+            "median_ms": 5.479792000000039,
+            "min_ms": 5.452000000000012,
+            "max_ms": 5.717166999999801
+          },
+          "extra_symbolic_bytes": 28010647,
+          "second_state_min_j": 1.0047509999999988,
+          "ordinary_break_even_matvecs": 46.40595947448663,
+          "reusable_break_even_matvecs": 50.11768041450558
+        },
+        "bsr3": {
+          "spmv_ms": {
+            "median_ms": 1.2399582500000061,
+            "min_ms": 1.235609375000002,
+            "max_ms": 1.2617291249999996
+          },
+          "matrix_bytes": 18130564,
+          "max_relative_operator_error": 0.0,
+          "conversion_ms": {
+            "median_ms": 10.545500000000096,
+            "min_ms": 10.283457999999968,
+            "max_ms": 12.314458000000084
+          },
+          "symbolic_setup_ms": 108.0509580000002,
+          "numeric_refresh_ms": {
+            "median_ms": 5.501792000000005,
+            "min_ms": 5.4597499999999854,
+            "max_ms": 5.83854199999978
+          },
+          "extra_symbolic_bytes": 28010647,
+          "second_state_min_j": 1.0047509999999988,
+          "ordinary_break_even_matvecs": null,
+          "reusable_break_even_matvecs": null
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,315 @@
+{
+  "scope": "block-Jacobi CG linear solves only, same preconditioner and 1e-8 true residual; no nonlinear speedup",
+  "machine": {
+    "platform": "Windows-11-10.0.26300-SP0",
+    "machine": "AMD64",
+    "processor": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
+    "cpu_count_logical": 20,
+    "num_threads_configured": 2,
+    "env_threads": {
+      "OMP_NUM_THREADS": "2",
+      "OPENBLAS_NUM_THREADS": "2",
+      "VECLIB_MAXIMUM_THREADS": "unset",
+      "MKL_NUM_THREADS": "2"
+    },
+    "threadpool_info": [
+      {
+        "user_api": "blas",
+        "internal_api": "openblas",
+        "prefix": "libscipy_openblas",
+        "num_threads": 2,
+        "version": "0.3.30",
+        "threading_layer": "pthreads",
+        "architecture": "Haswell"
+      },
+      {
+        "user_api": "blas",
+        "internal_api": "openblas",
+        "prefix": "libscipy_openblas",
+        "num_threads": 2,
+        "version": "0.3.30",
+        "threading_layer": "pthreads",
+        "architecture": "Haswell"
+      }
+    ],
+    "python_version": "3.12.16",
+    "numpy_version": "2.3.5",
+    "scipy_version": "1.17.0",
+    "dtype": "float64"
+  },
+  "rtol": 1e-08,
+  "maxiter": 5000,
+  "repeats": 3,
+  "cases": [
+    {
+      "case": "tapered-6912",
+      "input_sha256": null,
+      "dof": 6912,
+      "nnz": 266814,
+      "affine_min_j": 1.0047509999999997,
+      "symmetry_rel": 3.460423980839208e-17,
+      "trials": [
+        {
+          "method": "cpu",
+          "info": 0,
+          "iterations": 538,
+          "residual_rel": 8.497682623497072e-09,
+          "setup_ms": 0.025000001187436283,
+          "solve_ms": 69.60619999154005,
+          "total_ms": 69.63359999645036,
+          "valid_residual": true,
+          "repeat": 0,
+          "solution_rel_vs_cpu": 0.0,
+          "passed": true
+        },
+        {
+          "method": "gpu",
+          "info": 0,
+          "iterations": 538,
+          "residual_rel": 8.520177449245834e-09,
+          "setup_ms": 0.8573000086471438,
+          "solve_ms": 3538.703500002157,
+          "total_ms": 3539.603299999726,
+          "valid_residual": true,
+          "repeat": 0,
+          "solution_rel_vs_cpu": 2.2455937087173164e-13,
+          "passed": true
+        },
+        {
+          "method": "gpu",
+          "info": 0,
+          "iterations": 538,
+          "residual_rel": 8.520177449245834e-09,
+          "setup_ms": 0.7628000021213666,
+          "solve_ms": 159.99870000814553,
+          "total_ms": 160.79500000341795,
+          "valid_residual": true,
+          "repeat": 1,
+          "solution_rel_vs_cpu": 2.2455937087173164e-13,
+          "passed": true
+        },
+        {
+          "method": "cpu",
+          "info": 0,
+          "iterations": 538,
+          "residual_rel": 8.497682623497072e-09,
+          "setup_ms": 0.025300003471784294,
+          "solve_ms": 68.02020000759512,
+          "total_ms": 68.04729999566916,
+          "valid_residual": true,
+          "repeat": 1,
+          "solution_rel_vs_cpu": 0.0,
+          "passed": true
+        },
+        {
+          "method": "cpu",
+          "info": 0,
+          "iterations": 538,
+          "residual_rel": 8.497682623497072e-09,
+          "setup_ms": 0.017400001524947584,
+          "solve_ms": 71.10429999011103,
+          "total_ms": 71.12269999925047,
+          "valid_residual": true,
+          "repeat": 2,
+          "solution_rel_vs_cpu": 0.0,
+          "passed": true
+        },
+        {
+          "method": "gpu",
+          "info": 0,
+          "iterations": 538,
+          "residual_rel": 8.520177449245834e-09,
+          "setup_ms": 0.8522000134689733,
+          "solve_ms": 164.7438000072725,
+          "total_ms": 165.64040000957903,
+          "valid_residual": true,
+          "repeat": 2,
+          "solution_rel_vs_cpu": 2.2455937087173164e-13,
+          "passed": true
+        }
+      ],
+      "speedup_total": 0.4203901946169137,
+      "speedup_resident_solve": 0.42251180310559383
+    },
+    {
+      "case": "probe_20k_taper_rot_perm",
+      "input_sha256": "6cef9264ceb60ba3b5885ef5ce7f5709043d4832c93ab5b1a5481afc2c64ceba",
+      "dof": 19992,
+      "nnz": 819198,
+      "affine_min_j": 1.0047509999999993,
+      "symmetry_rel": 4.092338479091034e-17,
+      "trials": [
+        {
+          "method": "cpu",
+          "info": 0,
+          "iterations": 848,
+          "residual_rel": 9.74593100717536e-09,
+          "setup_ms": 0.013900003978051245,
+          "solve_ms": 349.0183999965666,
+          "total_ms": 349.03359999589156,
+          "valid_residual": true,
+          "repeat": 0,
+          "solution_rel_vs_cpu": 0.0,
+          "passed": true
+        },
+        {
+          "method": "gpu",
+          "info": 0,
+          "iterations": 848,
+          "residual_rel": 9.958345044859316e-09,
+          "setup_ms": 1.305300000240095,
+          "solve_ms": 251.56540000170935,
+          "total_ms": 252.92159999662545,
+          "valid_residual": true,
+          "repeat": 0,
+          "solution_rel_vs_cpu": 4.23477417873484e-14,
+          "passed": true
+        },
+        {
+          "method": "gpu",
+          "info": 0,
+          "iterations": 848,
+          "residual_rel": 9.958345044859316e-09,
+          "setup_ms": 1.560399992740713,
+          "solve_ms": 246.56949999916833,
+          "total_ms": 248.18650000088383,
+          "valid_residual": true,
+          "repeat": 1,
+          "solution_rel_vs_cpu": 4.23477417873484e-14,
+          "passed": true
+        },
+        {
+          "method": "cpu",
+          "info": 0,
+          "iterations": 848,
+          "residual_rel": 9.74593100717536e-09,
+          "setup_ms": 0.018499995348975062,
+          "solve_ms": 350.16089999407995,
+          "total_ms": 350.181200003135,
+          "valid_residual": true,
+          "repeat": 1,
+          "solution_rel_vs_cpu": 0.0,
+          "passed": true
+        },
+        {
+          "method": "cpu",
+          "info": 0,
+          "iterations": 848,
+          "residual_rel": 9.74593100717536e-09,
+          "setup_ms": 0.017600003047846258,
+          "solve_ms": 359.4903999910457,
+          "total_ms": 359.5097000070382,
+          "valid_residual": true,
+          "repeat": 2,
+          "solution_rel_vs_cpu": 0.0,
+          "passed": true
+        },
+        {
+          "method": "gpu",
+          "info": 0,
+          "iterations": 848,
+          "residual_rel": 9.958345044859316e-09,
+          "setup_ms": 1.328700003796257,
+          "solve_ms": 270.88919999368954,
+          "total_ms": 272.26950001204386,
+          "valid_residual": true,
+          "repeat": 2,
+          "solution_rel_vs_cpu": 4.23477417873484e-14,
+          "passed": true
+        }
+      ],
+      "speedup_total": 1.384544459657883,
+      "speedup_resident_solve": 1.3919279042018524
+    },
+    {
+      "case": "probe_50k_taper_rot_perm",
+      "input_sha256": "4d8ec9b314d8d3c065ec927751ccacff8ae9a69c47cbb262b26a4a2ce2b51a47",
+      "dof": 50901,
+      "nnz": 2139003,
+      "affine_min_j": 1.0047509999999988,
+      "symmetry_rel": 4.256001718161856e-17,
+      "trials": [
+        {
+          "method": "cpu",
+          "info": 0,
+          "iterations": 1190,
+          "residual_rel": 9.177425735851045e-09,
+          "setup_ms": 0.014399993233382702,
+          "solve_ms": 1807.1455000026617,
+          "total_ms": 1807.1619999973336,
+          "valid_residual": true,
+          "repeat": 0,
+          "solution_rel_vs_cpu": 0.0,
+          "passed": true
+        },
+        {
+          "method": "gpu",
+          "info": 0,
+          "iterations": 1190,
+          "residual_rel": 9.187951998753335e-09,
+          "setup_ms": 6.1634000012418255,
+          "solve_ms": 547.6140999962809,
+          "total_ms": 553.8630999944871,
+          "valid_residual": true,
+          "repeat": 0,
+          "solution_rel_vs_cpu": 5.695909891388771e-14,
+          "passed": true
+        },
+        {
+          "method": "gpu",
+          "info": 0,
+          "iterations": 1190,
+          "residual_rel": 9.187951998753335e-09,
+          "setup_ms": 3.563700011000037,
+          "solve_ms": 354.46119999687653,
+          "total_ms": 358.19300000730436,
+          "valid_residual": true,
+          "repeat": 1,
+          "solution_rel_vs_cpu": 5.695909891388771e-14,
+          "passed": true
+        },
+        {
+          "method": "cpu",
+          "info": 0,
+          "iterations": 1190,
+          "residual_rel": 9.177425735851045e-09,
+          "setup_ms": 0.025500004994682968,
+          "solve_ms": 1778.805200010538,
+          "total_ms": 1778.8326000008965,
+          "valid_residual": true,
+          "repeat": 1,
+          "solution_rel_vs_cpu": 0.0,
+          "passed": true
+        },
+        {
+          "method": "cpu",
+          "info": 0,
+          "iterations": 1190,
+          "residual_rel": 9.177425735851045e-09,
+          "setup_ms": 0.02750000567175448,
+          "solve_ms": 1791.654800006654,
+          "total_ms": 1791.684499999974,
+          "valid_residual": true,
+          "repeat": 2,
+          "solution_rel_vs_cpu": 0.0,
+          "passed": true
+        },
+        {
+          "method": "gpu",
+          "info": 0,
+          "iterations": 1190,
+          "residual_rel": 9.187951998753335e-09,
+          "setup_ms": 4.073400006745942,
+          "solve_ms": 581.6185000003316,
+          "total_ms": 585.7797000062419,
+          "valid_residual": true,
+          "repeat": 2,
+          "solution_rel_vs_cpu": 5.695909891388771e-14,
+          "passed": true
+        }
+      ],
+      "speedup_total": 3.2348869242558447,
+      "speedup_resident_solve": 3.2717470204270165
+    }
+  ]
+}

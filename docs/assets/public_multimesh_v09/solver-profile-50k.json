@@ -1,0 +1,776 @@
+{
+  "scope": "cProfile diagnostic only; not a speedup or full reference claim",
+  "input": "probe_50k_taper_rot_perm.npz",
+  "sha256": "4d8ec9b314d8d3c065ec927751ccacff8ae9a69c47cbb262b26a4a2ce2b51a47",
+  "machine": {
+    "platform": "macOS-27.4-arm64-arm-64bit",
+    "machine": "arm64",
+    "processor": "arm",
+    "cpu_count_logical": 8,
+    "num_threads_configured": 2,
+    "env_threads": {
+      "OMP_NUM_THREADS": "2",
+      "OPENBLAS_NUM_THREADS": "2",
+      "VECLIB_MAXIMUM_THREADS": "2",
+      "MKL_NUM_THREADS": "2"
+    },
+    "threadpool_info": [
+      {
+        "user_api": "blas",
+        "internal_api": "openblas",
+        "prefix": "libopenblas",
+        "num_threads": 2,
+        "version": "0.3.23.dev",
+        "threading_layer": "pthreads",
+        "architecture": "armv8"
+      },
+      {
+        "user_api": "blas",
+        "internal_api": "openblas",
+        "prefix": "libopenblas",
+        "num_threads": 2,
+        "version": "0.3.21.dev",
+        "threading_layer": "pthreads",
+        "architecture": "armv8"
+      }
+    ],
+    "python_version": "3.9.6",
+    "numpy_version": "1.26.3",
+    "scipy_version": "1.12.0",
+    "dtype": "float64"
+  },
+  "solver_ms_profiled": 18738.105292,
+  "peak_rss_mib": 837.828125,
+  "stages_ms": {
+    "setup": 288.017624,
+    "assembly": 6864.770873999997,
+    "linear_solve": 16873.930707000003,
+    "residual_ls": 1476.6289120000056
+  },
+  "status": "passed",
+  "check": {
+    "passed": true,
+    "reasons": [],
+    "max_res_abs_n": 3.0350097334188776e-10,
+    "max_res_rel": 1.5864985179426072e-10,
+    "max_bc_err_m": 0.0,
+    "min_j_overall": 0.8691680344462116,
+    "max_balance_err_n": 2.1608732330387063e-11,
+    "max_moment_err_nm": 6.581434084900137e-12,
+    "max_disp_rel_vs_ref": null,
+    "max_react_rel_vs_ref": null,
+    "max_strain_energy_rel_vs_ref": null,
+    "max_total_energy_rel_vs_ref": null
+  },
+  "newton_iters": 49,
+  "solver_metadata": {
+    "v06_version": "0.6.0-h1",
+    "mechanism": "v07_p0_v06_multilevel_delegate_p1_injected",
+    "active_regime": "multilevel_pcg",
+    "regime_selection": {
+      "regime": "multilevel",
+      "rcm_bandwidth": 1088,
+      "projected_lu_nnz": 24921129.6,
+      "projected_lu_mb": 598.1071104,
+      "direct_memory_ok": false,
+      "multilevel_cheaper": true,
+      "regime_selector_disabled": true
+    },
+    "config": {
+      "smoother": "cheb",
+      "radius": 2,
+      "refresh_policy": "adaptive",
+      "regime_selector": false,
+      "mf_selector": true,
+      "deformed_rbm": true,
+      "prolongator_smoothing": false,
+      "drift_threshold": 0.15,
+      "krylov": "guarded",
+      "max_krylov": 120,
+      "coarse_max_dofs": 2800,
+      "cost_c2": 8.0,
+      "cost_c3": 4.0,
+      "cost_ref": 1.0,
+      "rho_iters_cold": 15,
+      "rho_iters_warm": 8,
+      "rho_safety": 1.08,
+      "direct_fill_factor": 6.0,
+      "cost_spmv_ns_per_nnz": 0.75,
+      "cost_mf_us_per_tet": 0.29,
+      "cost_asm_us_per_tet": 2.0,
+      "mf_mv_per_cycle": 4,
+      "drift_iter_tolerance": 1.25,
+      "schwarz_block_nodes": 48,
+      "ilu_drop_tol": 0.005,
+      "ilu_fill_factor": 5.0,
+      "coarse_nl": false,
+      "coarse_nl_max_steps": 2,
+      "coarse_nl_max_backtrack": 4,
+      "coarse_nl_min_reduction": 0.15
+    },
+    "n_free_dofs": 50901,
+    "csc_nnz": 2139003,
+    "rcm_bandwidth": 1088,
+    "n_levels": 2,
+    "aggregation_radius": 3,
+    "grid_complexity": 1.049272116461366,
+    "n_aggregates": 418,
+    "coarse_dofs": 2508,
+    "coarse_nnz": 181800,
+    "coarse_lu_nnz": 768312,
+    "coarsest_dofs": 2508,
+    "operator_complexity": 1.0849928681726955,
+    "prolongator_nnz": 305406,
+    "krylov_iters_total": 836,
+    "pcg_iters": 836,
+    "fgmres_iters": 0,
+    "indefinite_handoffs": 0,
+    "coarse_reg_count": 0,
+    "prolongator_refreshes": 5,
+    "coarse_refreshes": 11,
+    "smoother_refreshes": 44,
+    "tangent_assemblies": 49,
+    "mf_steps_used": 0,
+    "coarse_nl_attempts": 0,
+    "coarse_nl_accepts": 0,
+    "fallback_direct_count": 0,
+    "factorizations": 0,
+    "factor_reuses": 0,
+    "hierarchy_builds": 5,
+    "p1_kernel_calls": {
+      "fused_assemble_tangent": 49,
+      "csc_diag_block_gather": 49,
+      "element_loop_diag_fallback": 0
+    },
+    "setup_graph_ms": 92.50566700000007,
+    "setup_hierarchy_ms": 470.2076670000009,
+    "prolongator_ms": 0.0,
+    "galerkin_ms": 391.88124999999906,
+    "coarse_factor_ms": 0.0,
+    "coarse_solve_ms": 0.0,
+    "smoother_setup_ms": 0.0,
+    "smoother_apply_ms": 0.0,
+    "matvec_ms": 8161.831462000005,
+    "krylov_ortho_ms": 0.0,
+    "coarse_nl_ms": 0.0,
+    "route_decision": {
+      "route": "v06_multilevel",
+      "policy": "alg_cost_v1",
+      "reason": "hard_guard_no_fine_direct_lu_at_or_above_24000",
+      "n_free_dofs": 50901,
+      "n_tets": 91368,
+      "features_built": false,
+      "features": null,
+      "predicted_v05_ms": null,
+      "predicted_v06_ms": null,
+      "predicted_ratio": null,
+      "rule_statistic": null,
+      "direct_memory_certified": false,
+      "projected_lu_mb": null,
+      "probe_used": false,
+      "probe_work_units": 0,
+      "probe_n_agg": null,
+      "probe_extra_ms": null,
+      "forced_route": null,
+      "forced_overridden": false,
+      "fallback_reason": null,
+      "calibration_id": "ed1b46b9e7c039c12288626ae27d5de76fae51ac3a5410a308e47c6ef4f97346",
+      "selector_ms": 0.08866599999998726
+    },
+    "delegated_method": "v07_p0_v06_multilevel_delegate_p1_injected",
+    "initial_route": "v06_multilevel",
+    "delegated_route": "v06_multilevel",
+    "selector_ms": 0.08866599999998726,
+    "candidate_wall_ms": 18735.869000000002,
+    "runtime_fallback": false,
+    "p1_kernels": [
+      "fused_assemble_tangent",
+      "csc_diag_block_gather"
+    ],
+    "kernel_injection": "per_solve_explicit",
+    "diagnostic_profile": {
+      "profile_total_s": 18.735775537000002,
+      "top_self": [
+        {
+          "module": "kernels.py",
+          "line": 74,
+          "function": "assemble",
+          "primitive_calls": 49,
+          "calls": 49,
+          "self_s": 6.836882889000001,
+          "cumulative_s": 6.840261708000001
+        },
+        {
+          "module": "~",
+          "line": 0,
+          "function": "<built-in method scipy.sparse._sparsetools.csc_matvec>",
+          "primitive_calls": 6279,
+          "calls": 6279,
+          "self_s": 6.226108746,
+          "cumulative_s": 6.226108746
+        },
+        {
+          "module": "g1_cache.py",
+          "line": 228,
+          "function": "energy_and_force_with_state",
+          "primitive_calls": 61,
+          "calls": 61,
+          "self_s": 1.186018363,
+          "cumulative_s": 1.4607233370000001
+        },
+        {
+          "module": "~",
+          "line": 0,
+          "function": "<built-in method numpy.core._multiarray_umath.c_einsum>",
+          "primitive_calls": 3772,
+          "calls": 3772,
+          "self_s": 0.7852136110000001,
+          "cumulative_s": 0.7852136110000001
+        },
+        {
+          "module": "~",
+          "line": 0,
+          "function": "<method 'solve' of 'SuperLU' objects>",
+          "primitive_calls": 847,
+          "calls": 847,
+          "self_s": 0.43896791500000004,
+          "cumulative_s": 0.43896791500000004
+        },
+        {
+          "module": "linalg.py",
+          "line": 492,
+          "function": "inv",
+          "primitive_calls": 50,
+          "calls": 50,
+          "self_s": 0.35197042500000003,
+          "cumulative_s": 0.352529417
+        },
+        {
+          "module": "linalg.py",
+          "line": 1090,
+          "function": "eigvalsh",
+          "primitive_calls": 49,
+          "calls": 49,
+          "self_s": 0.34454614100000003,
+          "cumulative_s": 0.34485454200000004
+        },
+        {
+          "module": "smoothers.py",
+          "line": 135,
+          "function": "_sweep",
+          "primitive_calls": 1672,
+          "calls": 1672,
+          "self_s": 0.332253438,
+          "cumulative_s": 4.802847358
+        },
+        {
+          "module": "~",
+          "line": 0,
+          "function": "<built-in method scipy.sparse.linalg._dsolve._superlu.gstrf>",
+          "primitive_calls": 11,
+          "calls": 11,
+          "self_s": 0.29215383500000003,
+          "cumulative_s": 0.29215383500000003
+        },
+        {
+          "module": "nonlinear_fem.py",
+          "line": 57,
+          "function": "_det_and_inv_t_3x3",
+          "primitive_calls": 61,
+          "calls": 61,
+          "self_s": 0.232125828,
+          "cumulative_s": 0.232136997
+        },
+        {
+          "module": "~",
+          "line": 0,
+          "function": "<built-in method scipy.sparse._sparsetools.csr_matvec>",
+          "primitive_calls": 836,
+          "calls": 836,
+          "self_s": 0.167559187,
+          "cumulative_s": 0.167559187
+        },
+        {
+          "module": "~",
+          "line": 0,
+          "function": "<built-in method scipy.sparse._sparsetools.csc_matmat>",
+          "primitive_calls": 11,
+          "calls": 11,
+          "self_s": 0.136598999,
+          "cumulative_s": 0.136598999
+        },
+        {
+          "module": "krylov.py",
+          "line": 30,
+          "function": "safeguarded_pcg",
+          "primitive_calls": 49,
+          "calls": 49,
+          "self_s": 0.11647080300000001,
+          "cumulative_s": 7.734347871000001
+        },
+        {
+          "module": "hierarchy.py",
+          "line": 64,
+          "function": "aggregate_free_nodes",
+          "primitive_calls": 2,
+          "calls": 2,
+          "self_s": 0.088440291,
+          "cumulative_s": 0.09249600100000001
+        },
+        {
+          "module": "~",
+          "line": 0,
+          "function": "<built-in method scipy.sparse._sparsetools.csc_matmat_maxnnz>",
+          "primitive_calls": 11,
+          "calls": 11,
+          "self_s": 0.07899170900000001,
+          "cumulative_s": 0.07899170900000001
+        },
+        {
+          "module": "~",
+          "line": 0,
+          "function": "<method 'dot' of 'numpy.ndarray' objects>",
+          "primitive_calls": 3289,
+          "calls": 3289,
+          "self_s": 0.077855857,
+          "cumulative_s": 0.077855857
+        },
+        {
+          "module": "~",
+          "line": 0,
+          "function": "<method 'argsort' of 'numpy.ndarray' objects>",
+          "primitive_calls": 12,
+          "calls": 12,
+          "self_s": 0.07740516800000001,
+          "cumulative_s": 0.07740516800000001
+        },
+        {
+          "module": "~",
+          "line": 0,
+          "function": "<method 'reduce' of 'numpy.ufunc' objects>",
+          "primitive_calls": 9248,
+          "calls": 9248,
+          "self_s": 0.06611494700000001,
+          "cumulative_s": 0.06611494700000001
+        },
+        {
+          "module": "~",
+          "line": 0,
+          "function": "<built-in method scipy.sparse._sparsetools.csr_sort_indices>",
+          "primitive_calls": 2,
+          "calls": 2,
+          "self_s": 0.054891042,
+          "cumulative_s": 0.054891042
+        },
+        {
+          "module": "g1_cache.py",
+          "line": 154,
+          "function": "_init_csc_scatter",
+          "primitive_calls": 1,
+          "calls": 1,
+          "self_s": 0.054424257000000004,
+          "cumulative_s": 0.14670525
+        },
+        {
+          "module": "~",
+          "line": 0,
+          "function": "<built-in method scipy.sparse._sparsetools.csr_matmat>",
+          "primitive_calls": 11,
+          "calls": 11,
+          "self_s": 0.053882833000000005,
+          "cumulative_s": 0.053882833000000005
+        },
+        {
+          "module": "hierarchy.py",
+          "line": 465,
+          "function": "apply",
+          "primitive_calls": 836,
+          "calls": 836,
+          "self_s": 0.037171999000000004,
+          "cumulative_s": 6.600875983000001
+        },
+        {
+          "module": "~",
+          "line": 0,
+          "function": "<built-in method scipy.sparse._sparsetools.csr_matmat_maxnnz>",
+          "primitive_calls": 11,
+          "calls": 11,
+          "self_s": 0.036747712,
+          "cumulative_s": 0.036747712
+        },
+        {
+          "module": "~",
+          "line": 0,
+          "function": "<built-in method numpy.zeros>",
+          "primitive_calls": 10168,
+          "calls": 10168,
+          "self_s": 0.035157196,
+          "cumulative_s": 0.035157196
+        },
+        {
+          "module": "hierarchy.py",
+          "line": 170,
+          "function": "build_tentative_prolongator",
+          "primitive_calls": 5,
+          "calls": 5,
+          "self_s": 0.034543184000000005,
+          "cumulative_s": 0.149602167
+        },
+        {
+          "module": "linalg.py",
+          "line": 1499,
+          "function": "svd",
+          "primitive_calls": 2090,
+          "calls": 2090,
+          "self_s": 0.029295621,
+          "cumulative_s": 0.035392414000000004
+        },
+        {
+          "module": "~",
+          "line": 0,
+          "function": "<built-in method scipy.sparse._sparsetools.csc_tocsr>",
+          "primitive_calls": 11,
+          "calls": 11,
+          "self_s": 0.028561207,
+          "cumulative_s": 0.028561207
+        },
+        {
+          "module": "hierarchy.py",
+          "line": 288,
+          "function": "factor_coarse",
+          "primitive_calls": 11,
+          "calls": 11,
+          "self_s": 0.024970493,
+          "cumulative_s": 0.34068078900000004
+        },
+        {
+          "module": "p1_injected.py",
+          "line": 68,
+          "function": "assemble_tangent_from_state",
+          "primitive_calls": 49,
+          "calls": 49,
+          "self_s": 0.023603367,
+          "cumulative_s": 6.864629038
+        },
+        {
+          "module": "kernels.py",
+          "line": 51,
+          "function": "csc_block_jacobi_inv",
+          "primitive_calls": 49,
+          "calls": 49,
+          "self_s": 0.022548915000000003,
+          "cumulative_s": 0.332707958
+        },
+        {
+          "module": "mechanisms.py",
+          "line": 722,
+          "function": "_newton_one",
+          "primitive_calls": 12,
+          "calls": 12,
+          "self_s": 0.019589682,
+          "cumulative_s": 18.390696749
+        },
+        {
+          "module": "mechanisms.py",
+          "line": 833,
+          "function": "_line_search",
+          "primitive_calls": 49,
+          "calls": 49,
+          "self_s": 0.018006083000000003,
+          "cumulative_s": 1.215866337
+        }
+      ],
+      "top_cumulative": [
+        {
+          "module": "p1_injected.py",
+          "line": 118,
+          "function": "solve_v08_p1_injected",
+          "primitive_calls": 1,
+          "calls": 1,
+          "self_s": 9.833e-06,
+          "cumulative_s": 18.735880541
+        },
+        {
+          "module": "p1_injected.py",
+          "line": 103,
+          "function": "_delegate_injected",
+          "primitive_calls": 1,
+          "calls": 1,
+          "self_s": 0.00020645800000000002,
+          "cumulative_s": 18.735769292
+        },
+        {
+          "module": "mechanisms.py",
+          "line": 653,
+          "function": "_solve_v06_impl",
+          "primitive_calls": 1,
+          "calls": 1,
+          "self_s": 0.001055993,
+          "cumulative_s": 18.735562834
+        },
+        {
+          "module": "mechanisms.py",
+          "line": 900,
+          "function": "_advance",
+          "primitive_calls": 12,
+          "calls": 12,
+          "self_s": 0.001950546,
+          "cumulative_s": 18.394201126000002
+        },
+        {
+          "module": "mechanisms.py",
+          "line": 722,
+          "function": "_newton_one",
+          "primitive_calls": 12,
+          "calls": 12,
+          "self_s": 0.019589682,
+          "cumulative_s": 18.390696749
+        },
+        {
+          "module": "mechanisms.py",
+          "line": 371,
+          "function": "solve",
+          "primitive_calls": 49,
+          "calls": 49,
+          "self_s": 0.010017795000000001,
+          "cumulative_s": 16.868926209
+        },
+        {
+          "module": "mechanisms.py",
+          "line": 457,
+          "function": "_run",
+          "primitive_calls": 49,
+          "calls": 49,
+          "self_s": 0.0019972080000000003,
+          "cumulative_s": 7.736345079
+        },
+        {
+          "module": "krylov.py",
+          "line": 30,
+          "function": "safeguarded_pcg",
+          "primitive_calls": 49,
+          "calls": 49,
+          "self_s": 0.11647080300000001,
+          "cumulative_s": 7.734347871000001
+        },
+        {
+          "module": "mechanisms.py",
+          "line": 804,
+          "function": "_asm_now",
+          "primitive_calls": 49,
+          "calls": 49,
+          "self_s": 3.82e-05,
+          "cumulative_s": 6.8649153720000005
+        },
+        {
+          "module": "mechanisms.py",
+          "line": 707,
+          "function": "_assemble",
+          "primitive_calls": 49,
+          "calls": 49,
+          "self_s": 0.00022992300000000001,
+          "cumulative_s": 6.864877172000001
+        },
+        {
+          "module": "p1_injected.py",
+          "line": 68,
+          "function": "assemble_tangent_from_state",
+          "primitive_calls": 49,
+          "calls": 49,
+          "self_s": 0.023603367,
+          "cumulative_s": 6.864629038
+        },
+        {
+          "module": "kernels.py",
+          "line": 74,
+          "function": "assemble",
+          "primitive_calls": 49,
+          "calls": 49,
+          "self_s": 6.836882889000001,
+          "cumulative_s": 6.840261708000001
+        },
+        {
+          "module": "_base.py",
+          "line": 674,
+          "function": "__matmul__",
+          "primitive_calls": 7137,
+          "calls": 7137,
+          "self_s": 0.003452956,
+          "cumulative_s": 6.806646681
+        },
+        {
+          "module": "_base.py",
+          "line": 559,
+          "function": "_mul_dispatch",
+          "primitive_calls": 7137,
+          "calls": 7137,
+          "self_s": 0.006674635000000001,
+          "cumulative_s": 6.792029414000001
+        },
+        {
+          "module": "hierarchy.py",
+          "line": 465,
+          "function": "apply",
+          "primitive_calls": 836,
+          "calls": 836,
+          "self_s": 0.037171999000000004,
+          "cumulative_s": 6.600875983000001
+        },
+        {
+          "module": "_compressed.py",
+          "line": 485,
+          "function": "_mul_vector",
+          "primitive_calls": 7115,
+          "calls": 7115,
+          "self_s": 0.010329275,
+          "cumulative_s": 6.443919795
+        },
+        {
+          "module": "~",
+          "line": 0,
+          "function": "<built-in method scipy.sparse._sparsetools.csc_matvec>",
+          "primitive_calls": 6279,
+          "calls": 6279,
+          "self_s": 6.226108746,
+          "cumulative_s": 6.226108746
+        },
+        {
+          "module": "_base.py",
+          "line": 449,
+          "function": "dot",
+          "primitive_calls": 5443,
+          "calls": 5443,
+          "self_s": 0.0035516090000000003,
+          "cumulative_s": 6.1518843400000005
+        },
+        {
+          "module": "smoothers.py",
+          "line": 135,
+          "function": "_sweep",
+          "primitive_calls": 1672,
+          "calls": 1672,
+          "self_s": 0.332253438,
+          "cumulative_s": 4.802847358
+        },
+        {
+          "module": "smoothers.py",
+          "line": 157,
+          "function": "post",
+          "primitive_calls": 836,
+          "calls": 836,
+          "self_s": 0.000996533,
+          "cumulative_s": 2.4105663760000002
+        },
+        {
+          "module": "smoothers.py",
+          "line": 154,
+          "function": "pre",
+          "primitive_calls": 836,
+          "calls": 836,
+          "self_s": 0.007556435,
+          "cumulative_s": 2.408530705
+        },
+        {
+          "module": "mechanisms.py",
+          "line": 715,
+          "function": "_eval_res",
+          "primitive_calls": 61,
+          "calls": 61,
+          "self_s": 0.015990743,
+          "cumulative_s": 1.476727919
+        },
+        {
+          "module": "g1_cache.py",
+          "line": 228,
+          "function": "energy_and_force_with_state",
+          "primitive_calls": 61,
+          "calls": 61,
+          "self_s": 1.186018363,
+          "cumulative_s": 1.4607233370000001
+        },
+        {
+          "module": "mechanisms.py",
+          "line": 833,
+          "function": "_line_search",
+          "primitive_calls": 49,
+          "calls": 49,
+          "self_s": 0.018006083000000003,
+          "cumulative_s": 1.215866337
+        },
+        {
+          "module": "einsumfunc.py",
+          "line": 1009,
+          "function": "einsum",
+          "primitive_calls": 3772,
+          "calls": 3772,
+          "self_s": 0.001734323,
+          "cumulative_s": 0.7869479340000001
+        },
+        {
+          "module": "~",
+          "line": 0,
+          "function": "<built-in method numpy.core._multiarray_umath.c_einsum>",
+          "primitive_calls": 3772,
+          "calls": 3772,
+          "self_s": 0.7852136110000001,
+          "cumulative_s": 0.7852136110000001
+        },
+        {
+          "module": "smoothers.py",
+          "line": 70,
+          "function": "apply_dinv",
+          "primitive_calls": 3771,
+          "calls": 3771,
+          "self_s": 0.009470721000000001,
+          "cumulative_s": 0.780864946
+        },
+        {
+          "module": "smoothers.py",
+          "line": 76,
+          "function": "estimate_spectral_radius",
+          "primitive_calls": 49,
+          "calls": 49,
+          "self_s": 0.008480831000000001,
+          "cumulative_s": 0.5971947900000001
+        },
+        {
+          "module": "mechanisms.py",
+          "line": 249,
+          "function": "_build",
+          "primitive_calls": 5,
+          "calls": 5,
+          "self_s": 0.004411620000000001,
+          "cumulative_s": 0.563084208
+        },
+        {
+          "module": "hierarchy.py",
+          "line": 365,
+          "function": "build",
+          "primitive_calls": 5,
+          "calls": 5,
+          "self_s": 0.00102479,
+          "cumulative_s": 0.46609458200000004
+        },
+        {
+          "module": "~",
+          "line": 0,
+          "function": "<method 'solve' of 'SuperLU' objects>",
+          "primitive_calls": 847,
+          "calls": 847,
+          "self_s": 0.43896791500000004,
+          "cumulative_s": 0.43896791500000004
+        },
+        {
+          "module": "mechanisms.py",
+          "line": 334,
+          "function": "_refresh_galerkin",
+          "primitive_calls": 6,
+          "calls": 6,
+          "self_s": 0.004094498,
+          "cumulative_s": 0.39191770800000003
+        }
+      ]
+    },
+    "solver_reported_wall_ms": 18735.869000000002
+  }
+}

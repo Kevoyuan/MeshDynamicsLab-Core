@@ -1,0 +1,758 @@
+[
+  {
+    "case": "delaunay-small",
+    "family": "delaunay",
+    "tier": "small",
+    "status": "generated",
+    "dof": 948,
+    "methods": {
+      "classical_newton_csc_colamd_quad": {
+        "passed": 3,
+        "expected": 3,
+        "attempted": 3,
+        "complete": true,
+        "median_solver_ms": 204.142292,
+        "min_solver_ms": 200.790416,
+        "max_solver_ms": 204.27529099999998,
+        "median_outer_ms": 431.0340830000001,
+        "median_peak_rss_mib": 71.125,
+        "median_stages_ms": {
+          "assembly": 72.72737199999999,
+          "linear_solve": 108.44578900000019,
+          "setup": 3.4158750000000127,
+          "residual_ls": 13.341876000000253
+        }
+      },
+      "v08_p1_injected": {
+        "passed": 3,
+        "expected": 3,
+        "attempted": 3,
+        "complete": true,
+        "median_solver_ms": 87.57970799999998,
+        "min_solver_ms": 87.35708299999997,
+        "max_solver_ms": 89.75366699999998,
+        "median_outer_ms": 340.3822089999995,
+        "median_peak_rss_mib": 62.046875,
+        "median_stages_ms": {
+          "assembly": 10.619582999999988,
+          "linear_solve": 28.080205999999823,
+          "setup": 5.2193749999999985,
+          "residual_ls": 34.92245600000022
+        }
+      },
+      "v06_external_pyamg_sa_gmres": {
+        "passed": 3,
+        "expected": 3,
+        "attempted": 3,
+        "complete": true,
+        "median_solver_ms": 318.602959,
+        "min_solver_ms": 314.97345899999993,
+        "max_solver_ms": 324.996083,
+        "median_outer_ms": 545.6408330000002,
+        "median_peak_rss_mib": 74.59375,
+        "median_stages_ms": {
+          "assembly": 63.93891699999993,
+          "linear_solve": 128.0255410000001,
+          "setup": 65.77078999999998,
+          "residual_ls": 16.142917000000125
+        }
+      }
+    },
+    "all_methods_complete": true,
+    "speedup_vs_newton": 2.33093140707891,
+    "speedup_vs_amg": 3.6378627683937936
+  },
+  {
+    "case": "stepped-small",
+    "family": "stepped",
+    "tier": "small",
+    "status": "generated",
+    "dof": 960,
+    "methods": {
+      "classical_newton_csc_colamd_quad": {
+        "passed": 3,
+        "expected": 3,
+        "attempted": 3,
+        "complete": true,
+        "median_solver_ms": 244.25070799999997,
+        "min_solver_ms": 242.742166,
+        "max_solver_ms": 246.01354199999997,
+        "median_outer_ms": 473.0346249999986,
+        "median_peak_rss_mib": 60.6875,
+        "median_stages_ms": {
+          "assembly": 71.72871000000009,
+          "linear_solve": 152.81700100000035,
+          "setup": 3.425249999999991,
+          "residual_ls": 12.543250999999817
+        }
+      },
+      "v08_p1_injected": {
+        "passed": 3,
+        "expected": 3,
+        "attempted": 3,
+        "complete": true,
+        "median_solver_ms": 97.82358300000001,
+        "min_solver_ms": 97.76675000000002,
+        "max_solver_ms": 98.00470800000002,
+        "median_outer_ms": 346.4530000000003,
+        "median_peak_rss_mib": 59.6875,
+        "median_stages_ms": {
+          "assembly": 10.282249000000022,
+          "linear_solve": 35.237206999999955,
+          "setup": 5.209375999999988,
+          "residual_ls": 37.359499999999834
+        }
+      },
+      "v06_external_pyamg_sa_gmres": {
+        "passed": 3,
+        "expected": 3,
+        "attempted": 3,
+        "complete": true,
+        "median_solver_ms": 368.52095900000006,
+        "min_solver_ms": 363.27175,
+        "max_solver_ms": 368.811542,
+        "median_outer_ms": 596.430208000001,
+        "median_peak_rss_mib": 77.75,
+        "median_stages_ms": {
+          "assembly": 68.93029300000009,
+          "linear_solve": 168.09370300000032,
+          "setup": 67.91962599999997,
+          "residual_ls": 17.405660000000157
+        }
+      }
+    },
+    "all_methods_complete": true,
+    "speedup_vs_newton": 2.496848924456181,
+    "speedup_vs_amg": 3.7671995616844254
+  },
+  {
+    "case": "tapered-small",
+    "family": "tapered",
+    "tier": "small",
+    "status": "generated",
+    "dof": 1296,
+    "methods": {
+      "classical_newton_csc_colamd_quad": {
+        "passed": 3,
+        "expected": 3,
+        "attempted": 3,
+        "complete": true,
+        "median_solver_ms": 380.895125,
+        "min_solver_ms": 379.07845800000007,
+        "max_solver_ms": 382.202916,
+        "median_outer_ms": 601.0200839999982,
+        "median_peak_rss_mib": 64.1875,
+        "median_stages_ms": {
+          "assembly": 99.0417930000001,
+          "linear_solve": 255.78795900000028,
+          "setup": 4.686208999999996,
+          "residual_ls": 17.109624000000096
+        }
+      },
+      "v08_p1_injected": {
+        "passed": 3,
+        "expected": 3,
+        "attempted": 3,
+        "complete": true,
+        "median_solver_ms": 147.007458,
+        "min_solver_ms": 144.51625,
+        "max_solver_ms": 156.54037499999998,
+        "median_outer_ms": 394.2092919999993,
+        "median_peak_rss_mib": 67.09375,
+        "median_stages_ms": {
+          "assembly": 12.515706999999932,
+          "linear_solve": 56.538164999999914,
+          "setup": 6.905626000000026,
+          "residual_ls": 58.901660000000064
+        }
+      },
+      "v06_external_pyamg_sa_gmres": {
+        "passed": 3,
+        "expected": 3,
+        "attempted": 3,
+        "complete": true,
+        "median_solver_ms": 445.66375000000005,
+        "min_solver_ms": 444.32766599999997,
+        "max_solver_ms": 445.919166,
+        "median_outer_ms": 688.7335839999978,
+        "median_peak_rss_mib": 79.015625,
+        "median_stages_ms": {
+          "assembly": 91.18704300000041,
+          "linear_solve": 199.65183300000012,
+          "setup": 84.5615009999996,
+          "residual_ls": 22.931916000000115
+        }
+      }
+    },
+    "all_methods_complete": true,
+    "speedup_vs_newton": 2.5909918461415744,
+    "speedup_vs_amg": 3.0315723845792912
+  },
+  {
+    "case": "warped-small",
+    "family": "warped",
+    "tier": "small",
+    "status": "generated",
+    "dof": 1296,
+    "methods": {
+      "classical_newton_csc_colamd_quad": {
+        "passed": 3,
+        "expected": 3,
+        "attempted": 3,
+        "complete": true,
+        "median_solver_ms": 392.17258300000003,
+        "min_solver_ms": 391.4945,
+        "max_solver_ms": 399.167084,
+        "median_outer_ms": 629.2904169999999,
+        "median_peak_rss_mib": 71.890625,
+        "median_stages_ms": {
+          "assembly": 101.54054400000017,
+          "linear_solve": 263.99533199999996,
+          "setup": 4.713540999999988,
+          "residual_ls": 17.730707000000102
+        }
+      },
+      "v08_p1_injected": {
+        "passed": 3,
+        "expected": 3,
+        "attempted": 3,
+        "complete": true,
+        "median_solver_ms": 146.99824999999998,
+        "min_solver_ms": 146.7785,
+        "max_solver_ms": 149.86979199999996,
+        "median_outer_ms": 371.7600830000016,
+        "median_peak_rss_mib": 61.859375,
+        "median_stages_ms": {
+          "assembly": 12.196791000000013,
+          "linear_solve": 57.60200300000023,
+          "setup": 6.861374999999975,
+          "residual_ls": 58.009951000000086
+        }
+      },
+      "v06_external_pyamg_sa_gmres": {
+        "passed": 3,
+        "expected": 3,
+        "attempted": 3,
+        "complete": true,
+        "median_solver_ms": 450.091209,
+        "min_solver_ms": 445.838375,
+        "max_solver_ms": 485.89750000000004,
+        "median_outer_ms": 689.296959,
+        "median_peak_rss_mib": 82.15625,
+        "median_stages_ms": {
+          "assembly": 86.73691499999997,
+          "linear_solve": 205.98203799999987,
+          "setup": 88.09312500000031,
+          "residual_ls": 22.38645700000008
+        }
+      }
+    },
+    "all_methods_complete": true,
+    "speedup_vs_newton": 2.6678724610667137,
+    "speedup_vs_amg": 3.0618814101528424
+  },
+  {
+    "case": "delaunay-medium",
+    "family": "delaunay",
+    "tier": "medium",
+    "status": "generated",
+    "dof": 2931,
+    "methods": {
+      "classical_newton_csc_colamd_quad": {
+        "passed": 3,
+        "expected": 3,
+        "attempted": 3,
+        "complete": true,
+        "median_solver_ms": 1059.4258340000001,
+        "min_solver_ms": 1058.2208750000002,
+        "max_solver_ms": 1067.2614999999998,
+        "median_outer_ms": 1287.3464580000018,
+        "median_peak_rss_mib": 102.359375,
+        "median_stages_ms": {
+          "assembly": 251.94925100000012,
+          "linear_solve": 750.9684599999995,
+          "setup": 11.42499999999999,
+          "residual_ls": 38.924334000000414
+        }
+      },
+      "v08_p1_injected": {
+        "passed": 3,
+        "expected": 3,
+        "attempted": 3,
+        "complete": true,
+        "median_solver_ms": 373.9473750000001,
+        "min_solver_ms": 373.770125,
+        "max_solver_ms": 374.790291,
+        "median_outer_ms": 611.6520409999993,
+        "median_peak_rss_mib": 87.640625,
+        "median_stages_ms": {
+          "assembly": 29.803252000000008,
+          "linear_solve": 159.65433500000034,
+          "setup": 16.467958000000003,
+          "residual_ls": 145.33058600000007
+        }
+      },
+      "v06_external_pyamg_sa_gmres": {
+        "passed": 3,
+        "expected": 3,
+        "attempted": 3,
+        "complete": true,
+        "median_solver_ms": 874.9762079999999,
+        "min_solver_ms": 869.1317079999999,
+        "max_solver_ms": 883.0345420000001,
+        "median_outer_ms": 1106.814958000001,
+        "median_peak_rss_mib": 124.84375,
+        "median_stages_ms": {
+          "assembly": 227.4137899999996,
+          "linear_solve": 353.89821300000006,
+          "setup": 175.22862600000022,
+          "residual_ls": 53.10387700000065
+        }
+      }
+    },
+    "all_methods_complete": true,
+    "speedup_vs_newton": 2.833088035448838,
+    "speedup_vs_amg": 2.3398378127403614
+  },
+  {
+    "case": "stepped-medium",
+    "family": "stepped",
+    "tier": "medium",
+    "status": "generated",
+    "dof": 3432,
+    "methods": {
+      "classical_newton_csc_colamd_quad": {
+        "passed": 3,
+        "expected": 3,
+        "attempted": 3,
+        "complete": true,
+        "median_solver_ms": 1336.600334,
+        "min_solver_ms": 1336.066292,
+        "max_solver_ms": 1480.186833,
+        "median_outer_ms": 1572.0995000000003,
+        "median_peak_rss_mib": 145.140625,
+        "median_stages_ms": {
+          "assembly": 248.09562100000042,
+          "linear_solve": 1029.0067500000007,
+          "setup": 12.907249999999982,
+          "residual_ls": 40.546788000000156
+        }
+      },
+      "v08_p1_injected": {
+        "passed": 3,
+        "expected": 3,
+        "attempted": 3,
+        "complete": true,
+        "median_solver_ms": 401.50583399999994,
+        "min_solver_ms": 400.58858299999997,
+        "max_solver_ms": 404.001709,
+        "median_outer_ms": 645.4418329999996,
+        "median_peak_rss_mib": 102.03125,
+        "median_stages_ms": {
+          "assembly": 21.483333000000048,
+          "linear_solve": 175.21542099999948,
+          "setup": 18.22354200000001,
+          "residual_ls": 162.30704700000072
+        }
+      },
+      "v06_external_pyamg_sa_gmres": {
+        "passed": 3,
+        "expected": 3,
+        "attempted": 3,
+        "complete": true,
+        "median_solver_ms": 951.3023330000001,
+        "min_solver_ms": 946.9095840000001,
+        "max_solver_ms": 963.9898330000001,
+        "median_outer_ms": 1197.998499999997,
+        "median_peak_rss_mib": 136.21875,
+        "median_stages_ms": {
+          "assembly": 268.0151679999999,
+          "linear_solve": 338.9857459999998,
+          "setup": 219.37128899999962,
+          "residual_ls": 61.88587799999916
+        }
+      }
+    },
+    "all_methods_complete": true,
+    "speedup_vs_newton": 3.32896864955641,
+    "speedup_vs_amg": 2.3693362647378127
+  },
+  {
+    "case": "tapered-medium",
+    "family": "tapered",
+    "tier": "medium",
+    "status": "generated",
+    "dof": 4224,
+    "methods": {
+      "classical_newton_csc_colamd_quad": {
+        "passed": 3,
+        "expected": 3,
+        "attempted": 3,
+        "complete": true,
+        "median_solver_ms": 2582.367917,
+        "min_solver_ms": 2574.406583,
+        "max_solver_ms": 2584.089167,
+        "median_outer_ms": 2803.5643750000077,
+        "median_peak_rss_mib": 137.453125,
+        "median_stages_ms": {
+          "assembly": 389.0371210000002,
+          "linear_solve": 2096.651540000001,
+          "setup": 16.33441699999999,
+          "residual_ls": 58.9894139999998
+        }
+      },
+      "v08_p1_injected": {
+        "passed": 3,
+        "expected": 3,
+        "attempted": 3,
+        "complete": true,
+        "median_solver_ms": 788.871292,
+        "min_solver_ms": 783.3496250000001,
+        "max_solver_ms": 789.903,
+        "median_outer_ms": 1029.6670410000033,
+        "median_peak_rss_mib": 130.203125,
+        "median_stages_ms": {
+          "assembly": 46.394500000000086,
+          "linear_solve": 418.97032199999956,
+          "setup": 22.86233300000001,
+          "residual_ls": 261.73649700000044
+        }
+      },
+      "v06_external_pyamg_sa_gmres": {
+        "passed": 3,
+        "expected": 3,
+        "attempted": 3,
+        "complete": true,
+        "median_solver_ms": 1464.2753750000002,
+        "min_solver_ms": 1457.202833,
+        "max_solver_ms": 1495.160333,
+        "median_outer_ms": 1705.9961250000058,
+        "median_peak_rss_mib": 176.90625,
+        "median_stages_ms": {
+          "assembly": 373.4582929999998,
+          "linear_solve": 675.9053300000003,
+          "setup": 259.2339150000004,
+          "residual_ls": 81.51891399999985
+        }
+      }
+    },
+    "all_methods_complete": true,
+    "speedup_vs_newton": 3.2734971384913827,
+    "speedup_vs_amg": 1.8561651182510013
+  },
+  {
+    "case": "warped-medium",
+    "family": "warped",
+    "tier": "medium",
+    "status": "generated",
+    "dof": 4224,
+    "methods": {
+      "classical_newton_csc_colamd_quad": {
+        "passed": 3,
+        "expected": 3,
+        "attempted": 3,
+        "complete": true,
+        "median_solver_ms": 2610.9117499999998,
+        "min_solver_ms": 2610.370542,
+        "max_solver_ms": 2624.4877500000002,
+        "median_outer_ms": 2845.39333299999,
+        "median_peak_rss_mib": 186.015625,
+        "median_stages_ms": {
+          "assembly": 390.9654569999998,
+          "linear_solve": 2126.62171,
+          "setup": 16.452124999999985,
+          "residual_ls": 59.459872999998844
+        }
+      },
+      "v08_p1_injected": {
+        "passed": 3,
+        "expected": 3,
+        "attempted": 3,
+        "complete": true,
+        "median_solver_ms": 735.145709,
+        "min_solver_ms": 731.345875,
+        "max_solver_ms": 735.599375,
+        "median_outer_ms": 993.7122080000051,
+        "median_peak_rss_mib": 123.203125,
+        "median_stages_ms": {
+          "assembly": 45.180167999999995,
+          "linear_solve": 397.8817139999995,
+          "setup": 23.018666999999965,
+          "residual_ls": 234.129916000001
+        }
+      },
+      "v06_external_pyamg_sa_gmres": {
+        "passed": 3,
+        "expected": 3,
+        "attempted": 3,
+        "complete": true,
+        "median_solver_ms": 1349.536666,
+        "min_solver_ms": 1348.180666,
+        "max_solver_ms": 1370.07875,
+        "median_outer_ms": 1585.8069589999957,
+        "median_peak_rss_mib": 168.59375,
+        "median_stages_ms": {
+          "assembly": 353.0535859999993,
+          "linear_solve": 573.2350429999998,
+          "setup": 275.68462299999976,
+          "residual_ls": 78.10650100000002
+        }
+      }
+    },
+    "all_methods_complete": true,
+    "speedup_vs_newton": 3.551556811168165,
+    "speedup_vs_amg": 1.83574038381553
+  },
+  {
+    "case": "delaunay-large",
+    "family": "delaunay",
+    "tier": "large",
+    "status": "generated",
+    "dof": 6228,
+    "methods": {
+      "classical_newton_csc_colamd_quad": {
+        "passed": 3,
+        "expected": 3,
+        "attempted": 3,
+        "complete": true,
+        "median_solver_ms": 4345.881,
+        "min_solver_ms": 4313.692666999999,
+        "max_solver_ms": 5366.054084,
+        "median_outer_ms": 4569.9141669999935,
+        "median_peak_rss_mib": 193.609375,
+        "median_stages_ms": {
+          "assembly": 601.4697920000029,
+          "linear_solve": 3592.309454,
+          "setup": 26.075999999999986,
+          "residual_ls": 95.91712400000213
+        }
+      },
+      "v08_p1_injected": {
+        "passed": 3,
+        "expected": 3,
+        "attempted": 3,
+        "complete": true,
+        "median_solver_ms": 1225.100166,
+        "min_solver_ms": 1224.480041,
+        "max_solver_ms": 1226.851875,
+        "median_outer_ms": 1473.9188749999953,
+        "median_peak_rss_mib": 161.390625,
+        "median_stages_ms": {
+          "assembly": 72.46020999999998,
+          "linear_solve": 685.7076989999995,
+          "setup": 36.596749999999986,
+          "residual_ls": 382.51508600000017
+        }
+      },
+      "v06_external_pyamg_sa_gmres": {
+        "passed": 3,
+        "expected": 3,
+        "attempted": 3,
+        "complete": true,
+        "median_solver_ms": 1939.3131669999998,
+        "min_solver_ms": 1935.94375,
+        "max_solver_ms": 1947.077417,
+        "median_outer_ms": 2172.6845000000026,
+        "median_peak_rss_mib": 198.046875,
+        "median_stages_ms": {
+          "assembly": 543.4574589999999,
+          "linear_solve": 730.5972119999994,
+          "setup": 443.8191690000003,
+          "residual_ls": 127.27166699999943
+        }
+      }
+    },
+    "all_methods_complete": true,
+    "speedup_vs_newton": 3.547367897426275,
+    "speedup_vs_amg": 1.5829833517466032
+  },
+  {
+    "case": "stepped-large",
+    "family": "stepped",
+    "tier": "large",
+    "status": "generated",
+    "dof": 7692,
+    "methods": {
+      "classical_newton_csc_colamd_quad": {
+        "passed": 3,
+        "expected": 3,
+        "attempted": 3,
+        "complete": true,
+        "median_solver_ms": 7322.014958,
+        "min_solver_ms": 7283.795333,
+        "max_solver_ms": 7331.593583,
+        "median_outer_ms": 7543.342207999985,
+        "median_peak_rss_mib": 227.40625,
+        "median_stages_ms": {
+          "assembly": 733.0677500000014,
+          "linear_solve": 6406.352376000001,
+          "setup": 30.728209000000007,
+          "residual_ls": 113.39799700000242
+        }
+      },
+      "v08_p1_injected": {
+        "passed": 3,
+        "expected": 3,
+        "attempted": 3,
+        "complete": true,
+        "median_solver_ms": 1896.994917,
+        "min_solver_ms": 1891.263042,
+        "max_solver_ms": 1920.417666,
+        "median_outer_ms": 2146.177167000019,
+        "median_peak_rss_mib": 194.4375,
+        "median_stages_ms": {
+          "assembly": 87.55620900000017,
+          "linear_solve": 1215.7249119999992,
+          "setup": 42.53624899999997,
+          "residual_ls": 487.7877910000028
+        }
+      },
+      "v06_external_pyamg_sa_gmres": {
+        "passed": 3,
+        "expected": 3,
+        "attempted": 3,
+        "complete": true,
+        "median_solver_ms": 2321.7791669999997,
+        "min_solver_ms": 2307.579709,
+        "max_solver_ms": 2354.783875,
+        "median_outer_ms": 2564.888917000019,
+        "median_peak_rss_mib": 199.40625,
+        "median_stages_ms": {
+          "assembly": 628.9061249999999,
+          "linear_solve": 941.8921649999992,
+          "setup": 492.9989159999996,
+          "residual_ls": 143.1842499999994
+        }
+      }
+    },
+    "all_methods_complete": true,
+    "speedup_vs_newton": 3.8597968251698798,
+    "speedup_vs_amg": 1.2239248224617145
+  },
+  {
+    "case": "tapered-large",
+    "family": "tapered",
+    "tier": "large",
+    "status": "generated",
+    "dof": 10200,
+    "methods": {
+      "classical_newton_csc_colamd_quad": {
+        "passed": 3,
+        "expected": 3,
+        "attempted": 3,
+        "complete": true,
+        "median_solver_ms": 18723.851,
+        "min_solver_ms": 18608.150125,
+        "max_solver_ms": 18802.696209,
+        "median_outer_ms": 18965.248792000013,
+        "median_peak_rss_mib": 327.875,
+        "median_stages_ms": {
+          "assembly": 1013.8420429999951,
+          "linear_solve": 17460.704669,
+          "setup": 41.730458999999996,
+          "residual_ls": 154.88125000000485
+        }
+      },
+      "v08_p1_injected": {
+        "passed": 3,
+        "expected": 3,
+        "attempted": 3,
+        "complete": true,
+        "median_solver_ms": 3382.072959,
+        "min_solver_ms": 3381.96625,
+        "max_solver_ms": 3406.4327920000005,
+        "median_outer_ms": 3667.6187919999848,
+        "median_peak_rss_mib": 254.0625,
+        "median_stages_ms": {
+          "assembly": 100.9826670000003,
+          "linear_solve": 2465.8157079999983,
+          "setup": 57.981541,
+          "residual_ls": 679.6835830000027
+        }
+      },
+      "v06_external_pyamg_sa_gmres": {
+        "passed": 3,
+        "expected": 3,
+        "attempted": 3,
+        "complete": true,
+        "median_solver_ms": 3364.948334,
+        "min_solver_ms": 3348.991917,
+        "max_solver_ms": 3403.4672920000003,
+        "median_outer_ms": 3601.749374999997,
+        "median_peak_rss_mib": 278.734375,
+        "median_stages_ms": {
+          "assembly": 970.2590400000004,
+          "linear_solve": 1360.6824189999984,
+          "setup": 677.3589129999998,
+          "residual_ls": 212.03733700000143
+        }
+      }
+    },
+    "all_methods_complete": true,
+    "speedup_vs_newton": 5.536205524536113,
+    "speedup_vs_amg": 0.9949366482605203
+  },
+  {
+    "case": "warped-large",
+    "family": "warped",
+    "tier": "large",
+    "status": "generated",
+    "dof": 10200,
+    "methods": {
+      "classical_newton_csc_colamd_quad": {
+        "passed": 3,
+        "expected": 3,
+        "attempted": 3,
+        "complete": true,
+        "median_solver_ms": 20078.457374999998,
+        "min_solver_ms": 20054.730167,
+        "max_solver_ms": 20102.972625,
+        "median_outer_ms": 20319.060165999985,
+        "median_peak_rss_mib": 320.96875,
+        "median_stages_ms": {
+          "assembly": 1091.4894589999953,
+          "linear_solve": 18718.393916000008,
+          "setup": 42.149875,
+          "residual_ls": 162.8267499999939
+        }
+      },
+      "v08_p1_injected": {
+        "passed": 3,
+        "expected": 3,
+        "attempted": 3,
+        "complete": true,
+        "median_solver_ms": 3928.941375,
+        "min_solver_ms": 3922.372417,
+        "max_solver_ms": 3949.4652499999997,
+        "median_outer_ms": 4172.112083999991,
+        "median_peak_rss_mib": 266.25,
+        "median_stages_ms": {
+          "assembly": 127.20479199999969,
+          "linear_solve": 2944.8817049999984,
+          "setup": 58.044875999999995,
+          "residual_ls": 718.1170699999992
+        }
+      },
+      "v06_external_pyamg_sa_gmres": {
+        "passed": 3,
+        "expected": 3,
+        "attempted": 3,
+        "complete": true,
+        "median_solver_ms": 3447.736709,
+        "min_solver_ms": 3417.6177919999996,
+        "max_solver_ms": 3565.957542,
+        "median_outer_ms": 3716.790166999999,
+        "median_peak_rss_mib": 268.140625,
+        "median_stages_ms": {
+          "assembly": 978.7979570000008,
+          "linear_solve": 1413.959753000001,
+          "setup": 699.6363359999986,
+          "residual_ls": 212.0065869999995
+        }
+      }
+    },
+    "all_methods_complete": true,
+    "speedup_vs_newton": 5.110398822125464,
+    "speedup_vs_amg": 0.8775230729931672
+  }
+]

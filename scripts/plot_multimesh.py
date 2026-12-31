@@ -63,10 +63,10 @@ def plot(root,out):
     tx(.935,.961,"SYNTHETIC ELASTICITY   /   12 CASES",fontsize=9.5,weight="bold",color=MUTED,ha="right")
     line(.065,.944,.935,.944,color=INK,lw=1.5)
     tx(.065,.904,"One solver. Four mesh families.",fontsize=29,weight="bold")
-    tx(.065,.87,"Exact nonlinear equilibrium, measured against conventional FEM Newton and mature AMG.",fontsize=11,color=MUTED)
+    tx(.065,.87,"Verified nonlinear equilibrium, measured against conventional FEM Newton and mature AMG.",fontsize=11,color=MUTED)
     for x,num,label,sub in (
         (.065,f"{median:.2f}×","MEDIAN VS FEM NEWTON",f"{len(paired)} paired mesh comparisons"),
-        (.38,(f"{statistics.median(r['speedup_vs_amg'] for r in amgp):.2f}×" if amgp else "N/A"),"MEDIAN VS PYAMG",f"{len(amgp)} paired mesh comparisons"),
+        (.38,(f"{statistics.median(r['speedup_vs_amg'] for r in amgp):.2f}×" if amgp else "N/A"),"MEDIAN VS PYAMG",f"{sum(r['speedup_vs_amg']>1 for r in amgp)}/{len(amgp)} faster; {sum(r['speedup_vs_amg']<=1 for r in amgp)} not faster"),
         (.69,f"{len(valid)}/{expected}","VALID SOLVES",f"Max Core relative disp. error {maxerr:.2e}"),
     ):
         tx(x,.805,num,fontsize=34,weight="bold",color=TEAL)
@@ -76,7 +76,7 @@ def plot(root,out):
     legend=[Line2D([0],[0],color=c,marker=m,markersize=7,lw=1.5,label=l) for _,l,c,m in METHODS]
     fig.legend(handles=legend,loc="center",bbox_to_anchor=(.50,.690),ncol=3,frameon=False,fontsize=10)
     times=[m["median_solver_ms"]/1000 for r in summary for m in r["methods"].values() if m.get("complete")]
-    ymin=10**np.floor(np.log10(min(times)*.8)); ymax=10**np.ceil(np.log10(max(times)*1.25))
+    ymin=min(times)*.75; ymax=max(times)*1.45
     for i,(family,label) in enumerate(FAMILIES):
         c=i%2; row=i//2; x=.072+.44*c; top=.665-.25*row
         tx(x,top,label,fontsize=13,weight="bold")
@@ -85,7 +85,7 @@ def plot(root,out):
         if entry:
             path=root/entry["input"]
             if sha256_file(path)!=entry["sha256"]: raise RuntimeError("thumbnail input digest mismatch")
-            mesh_thumbnail(fig.add_axes([x+.225,top-.04,.16,.075],facecolor=PAPER),path)
+            mesh_thumbnail(fig.add_axes([x+.248,top-.04,.138,.048],facecolor=PAPER),path)
         rr=sorted([r for r in summary if r["family"]==family and r["dof"] is not None],key=lambda r:r["dof"])
         ax=fig.add_axes([x+.048,top-.190,.342,.145],facecolor=PAPER)
         ax.spines[["top","right"]].set_visible(False)
@@ -94,7 +94,7 @@ def plot(root,out):
         ax.set_xticks([1000,3000,10000],["1k","3k","10k"])
         ticks=[v for v in [.1,.3,1,3,10,30,100] if ymin<=v<=ymax]
         ax.set_yticks(ticks,[str(v) for v in ticks])
-        ax.tick_params(axis="both",labelsize=9,length=0);ax.grid(color=GRID,linewidth=.7,which="major");ax.set_axisbelow(True)
+        ax.tick_params(axis="both",which="both",labelsize=9,length=0);ax.grid(color=GRID,linewidth=.7,which="major");ax.set_axisbelow(True)
         if c==0:ax.set_ylabel("Solver time (s)",fontsize=9)
         for method,_,color,marker in METHODS:
             data=[r for r in rr if r["methods"][method].get("complete")]
@@ -106,12 +106,12 @@ def plot(root,out):
         if rr:
             last=rr[-1]
             if "speedup_vs_newton" in last:
-                tx(x+.39,top-.213,f"{last['speedup_vs_newton']:.2f}× at {last['dof']:,} DOF",ha="right",fontsize=9.5,color=TEAL,weight="bold")
+                tx(x+.39,top-.213,f"{last['speedup_vs_newton']:.2f}× vs Newton · {last['dof']:,} DOF",ha="right",fontsize=8.5,color=TEAL,weight="bold")
         tx(x+.048,top-.213,"Free DOF",fontsize=9,color=MUTED)
     line(.065,.174,.935,.174)
     tx(.065,.146,"Measured cold solver calls: setup + Newton iterations. 3 repeats; whiskers show min–max.",fontsize=10,color=MUTED)
     tx(.065,.119,"Identical synthetic inputs and fixed physical tolerances; every successful run compared to verified Newton reference.",fontsize=9.6,color=MUTED)
-    tx(.065,.091,"No mesh import/export, commercial solver, industrial certification, or universal speed claim.",fontsize=9.6,color=MUTED)
+    tx(.065,.091,"Solver-only; excludes mesh import/export. Two large cases are slower than PyAMG. No industrial certification.",fontsize=9.6,color=MUTED)
     tx(.935,.062,"SOURCE: public benchmark manifest / trials / summary",ha="right",fontsize=8.5,color=MUTED)
     for ext in ("png","svg","pdf"):
         fig.savefig(out.with_suffix("."+ext),dpi=170,facecolor=PAPER)

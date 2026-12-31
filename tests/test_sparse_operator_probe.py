@@ -18,7 +18,8 @@ def test_symbolic_refresh_preserves_values_and_pad(kind):
     actual=cache.refresh(source)
     assert np.array_equal(actual.data,expected.data)
     assert np.array_equal(actual.toarray(),source.toarray())
-    changed=source.copy()
-    changed[5,0]=1.
+    dense=source.toarray()
+    dense[5,0]=1.
+    changed=csc_matrix(dense)
     with pytest.raises(ValueError,match="structure changed"):
         cache.refresh(changed)

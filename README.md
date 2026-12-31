@@ -16,6 +16,14 @@ meshdynamics fem export-vtu --problem problem.npz --solution run/solution.npz --
 
 Open result.vtu in ParaView. Use Warp By Vector with displacement_m and factor 1; colour by von_mises_Pa. See the [synthetic coupon example](examples/README.md).
 
+## Multi-mesh solver performance
+
+![Four mesh families, measured solver times](docs/assets/public_multimesh_v09/mesh-performance.png)
+
+On twelve synthetic meshes across four topology families: **108/108 verified solves, 3.30× median speedup vs conventional FEM consistent-tangent Newton, 2.10× vs tuned PyAMG 5.2.1** (10/12 faster; two large cases slightly slower). Maximum relative Core displacement difference 1.71e-9. All 13 equilibrium states were checked against the same-input verified Newton reference; unchanged numerical tolerances. This is solver-only timing, not a commercial solver benchmark or an industrial certification. [Protocol, locked mesh inputs, raw runs and replay instructions](docs/PUBLIC_MULTIMESH_BENCHMARK.md).
+
+A separate [GPU FP64 feasibility experiment](docs/GPU_FEASIBILITY.md) used the exact 50,901-DOF synthetic tangent on an RTX 4070 SUPER (13.5–13.9× resident sparse action, 3.23× block-Jacobi linear CG including transfers, 18/18 validated linear runs across 3 cases). **Not a full nonlinear or multilevel GPU solver claim**; the released runtime remains CPU.
+
 ## Measured engineering performance
 
 ![Measured results](docs/assets/engineering_pipeline_v08/engineering-performance-v2.png)

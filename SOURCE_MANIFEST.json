@@ -1,16 +1,19 @@
 {
-  "scope": "Independent MIT-licensed source-only release; source snapshot plus explicitly reviewed publication and baseline-label changes.",
+  "scope": "MIT source-only publication tree; initial release plus reviewed synthetic public multimesh and GPU feasibility diagnostics.",
   "source_commit": "98ff1b854630cba136a13f3c5aabc7e9e92f11e1",
+  "initial_public_commit": "675acb976d18bda37208e8462a0d5fc97f0b2a30",
+  "benchmark_execution_commit": "80b4698f8bbbc587a18aa4820508893618d42bf4",
+  "publication_candidate_sha256": "5244f9d445858f05ce7c9ffd7dceea7390b26df3226a89601a343143b2a49a89",
   "files": [
     {
       "path": ".github/workflows/ci.yml",
-      "bytes": 2894,
-      "sha256": "9deeaf4194d134881fec95c3aa3e92fd78ee8f226bdbb62734da6dba5de9dd0a"
+      "bytes": 2964,
+      "sha256": "b2974b5451ecf60ac93392f6d2ca1561aaa8f6bad86ec45d0dcac0f26c26569e"
     },
     {
       "path": ".gitignore",
-      "bytes": 278,
-      "sha256": "5dca23ed1939916a443419245d8136f8aa83370fad07368bbec06fade35be2fa"
+      "bytes": 380,
+      "sha256": "c5e64ceda066dd6ccbec1e77b97a51b67ee3f03c69846ea0035f2ffe9157acb3"
     },
     {
       "path": "LICENSE",
@@ -24,8 +27,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 3790,
-      "sha256": "0701171a3cad4302cfbdd9c8d8b8efa49b2abbb7c357b77dd94a48f40858c761"
+      "bytes": 4893,
+      "sha256": "bbc344db2202e5844dcec7c15a746374a19d8b30862b13cdc1d63ac8f74e40d2"
     },
     {
       "path": "configs/nonlinear_v03.json",
@@ -61,6 +64,16 @@
       "path": "docs/ENGINEERING_QUALITY.md",
       "bytes": 5161,
       "sha256": "e5bb14cec76dc7560d162f09bb9ddc792b09fe0f79f7946416f07e46b987f9d0"
+    },
+    {
+      "path": "docs/GPU_FEASIBILITY.md",
+      "bytes": 4898,
+      "sha256": "77ae0661140e68b68e7b76a2febbe3a1c5b3d5fe50d9d5868259b3fb884cd8a8"
+    },
+    {
+      "path": "docs/PUBLIC_MULTIMESH_BENCHMARK.md",
+      "bytes": 6662,
+      "sha256": "fc9f95383f1f9fdc0edd049485f10b8633000ff7d07d87607f23a90d579d51d0"
     },
     {
       "path": "docs/assets/engineering_pipeline_v08/engineering-performance-v2.pdf",
@@ -138,6 +151,76 @@
       "sha256": "40af8f2133270f325e291fd9dfa56a10b4b6555851cb0f43f710a9b3dba82a99"
     },
     {
+      "path": "docs/assets/gpu_feasibility/gpu-performance.pdf",
+      "bytes": 32997,
+      "sha256": "6b43a2674d5d10bdea44bcdb80fa4bd768a8cb5c7475f142dceb8bf0475c64fb"
+    },
+    {
+      "path": "docs/assets/gpu_feasibility/gpu-performance.png",
+      "bytes": 212507,
+      "sha256": "af764f6dd47c96b80da1e0d99f661959db5ca7e2fc4316649336b2ad72143df7"
+    },
+    {
+      "path": "docs/assets/gpu_feasibility/gpu-performance.svg",
+      "bytes": 27464,
+      "sha256": "2df43c05d599f6c262df852569188c7e23c7bcba8c58f68c77f0900acaa52fcd"
+    },
+    {
+      "path": "docs/assets/gpu_feasibility/linear-cg.json",
+      "bytes": 9552,
+      "sha256": "ea7c6ea33b4695b1cc1ad25991d9a6845a597469a80e46298c9ce48272f09ae5"
+    },
+    {
+      "path": "docs/assets/gpu_feasibility/operators-reverse-warm.json",
+      "bytes": 18697,
+      "sha256": "b89ca81b5ff0e7481cff10918ea916f00ec6a3ca49f8bee184da8294174aaff7"
+    },
+    {
+      "path": "docs/assets/gpu_feasibility/operators.json",
+      "bytes": 18541,
+      "sha256": "6299971a54aacde346cb2f28fa504e892b9594771a09da18d91fffd377125c26"
+    },
+    {
+      "path": "docs/assets/gpu_feasibility/polish-log.md",
+      "bytes": 471,
+      "sha256": "aae433891cdd7c5b0f4f6553c8fd958e213c1b139257b96246cf522ccfb07a6f"
+    },
+    {
+      "path": "docs/assets/public_multimesh_v09/mesh-performance.pdf",
+      "bytes": 61214,
+      "sha256": "9c499f64892231b28517cf13f35985eb41f9c442c877026595b13a0832172f6d"
+    },
+    {
+      "path": "docs/assets/public_multimesh_v09/mesh-performance.png",
+      "bytes": 351074,
+      "sha256": "35daec0846c589512a195461d5cbc73a905c5f863908fdbbd9f864eeface8347"
+    },
+    {
+      "path": "docs/assets/public_multimesh_v09/mesh-performance.svg",
+      "bytes": 608682,
+      "sha256": "fdc091a1c44bca9957e32e1703dd3d03dfc4f2382f11a30c8f16af25cbb24b35"
+    },
+    {
+      "path": "docs/assets/public_multimesh_v09/polish-log.md",
+      "bytes": 690,
+      "sha256": "4a43cae050a48931b444403d3d0e5fbc9036f875d46ee6c8a38f8160926ffc90"
+    },
+    {
+      "path": "docs/assets/public_multimesh_v09/solver-profile-50k.json",
+      "bytes": 22641,
+      "sha256": "44fd9daa317ca6277584de5dd1cc067e29fe6ee4b4cdf1680a1c1bff94b87e59"
+    },
+    {
+      "path": "docs/assets/public_multimesh_v09/sparse-operator-probe.json",
+      "bytes": 5630,
+      "sha256": "d6af8e7a714a6185859cb99a40c0f01f7c8443fecfa71c66f502fdccaf39c150"
+    },
+    {
+      "path": "docs/superpowers/plans/2026-12-31-multimesh-benchmark.md",
+      "bytes": 2517,
+      "sha256": "3d7ef92d84e4e09279247ab27aadb3a24fc6ebd5b5c9dededf530183031d3a03"
+    },
+    {
       "path": "examples/README.md",
       "bytes": 1662,
       "sha256": "505add562befe4a9fe8e872221b1f8b2ce7ef60d6fccb5db0c0af4d7ffb7bcbb"
@@ -163,6 +246,86 @@
       "sha256": "4d8ec9b314d8d3c065ec927751ccacff8ae9a69c47cbb262b26a4a2ce2b51a47"
     },
     {
+      "path": "fixtures/public-multimesh-v09/inputs/delaunay-large.npz",
+      "bytes": 133990,
+      "sha256": "6d7c36931e152977c402bd7ecd81002a8e1ab25787f9762ce7933f427c3b32fc"
+    },
+    {
+      "path": "fixtures/public-multimesh-v09/inputs/delaunay-medium.npz",
+      "bytes": 57463,
+      "sha256": "31daa783f8a9d5f33c33417647e5fd1f842bae5941973ed2aef96adf9ebb2b0c"
+    },
+    {
+      "path": "fixtures/public-multimesh-v09/inputs/delaunay-small.npz",
+      "bytes": 17213,
+      "sha256": "30f49898df26ae7bb4ead64be42ae67dd5ce1c1fa03bccc92544732a4e144819"
+    },
+    {
+      "path": "fixtures/public-multimesh-v09/inputs/stepped-large.npz",
+      "bytes": 164006,
+      "sha256": "1c3663c5adf63d86dcca57e28369a8d8bc6faba49a44ca1f8c88f4399bdbe03d"
+    },
+    {
+      "path": "fixtures/public-multimesh-v09/inputs/stepped-medium.npz",
+      "bytes": 67210,
+      "sha256": "0ba52fd44a0a124ad9813b2bd975111e5262e2e6c591ea3356c809f1aac7bf54"
+    },
+    {
+      "path": "fixtures/public-multimesh-v09/inputs/stepped-small.npz",
+      "bytes": 17780,
+      "sha256": "d4573eed04ce0a89931ed5cf9c6c69bf42be8e7daade4d4011fc4f5d5c21d17c"
+    },
+    {
+      "path": "fixtures/public-multimesh-v09/inputs/tapered-large.npz",
+      "bytes": 225947,
+      "sha256": "521bd0975244e0ba818ad97f96ae4024f15f77b42d5906e914ce4fa709d53e0b"
+    },
+    {
+      "path": "fixtures/public-multimesh-v09/inputs/tapered-medium.npz",
+      "bytes": 84895,
+      "sha256": "ae85aefb906535a5190b4e2af23d7d6f38c59a4a3065544a38c74c1ecf1c4705"
+    },
+    {
+      "path": "fixtures/public-multimesh-v09/inputs/tapered-small.npz",
+      "bytes": 24082,
+      "sha256": "4094953858143c447893bef51e56ca2c344599b30d97eac7d3d30932a4bc469c"
+    },
+    {
+      "path": "fixtures/public-multimesh-v09/inputs/warped-large.npz",
+      "bytes": 225723,
+      "sha256": "b9763bf8cb321d312a58044b5b79c0b88ae2f8df1e4bdb590387dc436fac085b"
+    },
+    {
+      "path": "fixtures/public-multimesh-v09/inputs/warped-medium.npz",
+      "bytes": 85059,
+      "sha256": "be5f8ec88f6f70c7717486c161a7e0fecceb9a3a98e0b762d16d175b833ab30d"
+    },
+    {
+      "path": "fixtures/public-multimesh-v09/inputs/warped-small.npz",
+      "bytes": 24069,
+      "sha256": "4fb3c25be4f092006100fb8f6af0feb23f19d14cfa4e2e4a2d265a472ac32827"
+    },
+    {
+      "path": "fixtures/public-multimesh-v09/manifest.json",
+      "bytes": 37082,
+      "sha256": "9bf8eeefc16888b149b51862a4c7f061aadd5df1049d5878bc0b1a453f1e58b9"
+    },
+    {
+      "path": "fixtures/public-multimesh-v09/manifest.sha256",
+      "bytes": 65,
+      "sha256": "94c02d35d38c615900d035b8a09fac23fa03ca3faaa6adbfd35b386340d225e8"
+    },
+    {
+      "path": "fixtures/public-multimesh-v09/summary.json",
+      "bytes": 23381,
+      "sha256": "843b0cec499131af126a915fa61ae48a128b9302692874a4d41562cecacbaa80"
+    },
+    {
+      "path": "fixtures/public-multimesh-v09/trials.json",
+      "bytes": 249092,
+      "sha256": "8246ef40316269664d898d5689bd1d17b9e7c88b917d4243e28a6e09dd229131"
+    },
+    {
       "path": "pyproject.toml",
       "bytes": 1102,
       "sha256": "a518f13d34a3e5e4164c46e25a88341c1b3197d827968c53412286fd22360e28"
@@ -178,9 +341,44 @@
       "sha256": "9ef14b3f4f6fd2bd3effbab04d5ec0dc34f769fc9602471e565ecc70e7a2928c"
     },
     {
+      "path": "scripts/benchmark_multimesh.py",
+      "bytes": 15291,
+      "sha256": "2a40ea1ad2afdb8fd7e7429be443f06cf291bea52948703896689c40b8fde28e"
+    },
+    {
       "path": "scripts/check_geometry_variant.py",
       "bytes": 2832,
       "sha256": "9978f99c9d626b6a76cd5a3099c52536aeb7ec86fea34b4a18435da96025b7a1"
+    },
+    {
+      "path": "scripts/plot_gpu_feasibility.py",
+      "bytes": 5845,
+      "sha256": "7fc4efce90b365322836ed097d6ec229472b02f2a4be6b0ada17aa1222091b1b"
+    },
+    {
+      "path": "scripts/plot_multimesh.py",
+      "bytes": 7642,
+      "sha256": "947322a931bfca22b9adb8c850d6404f714890912fa75820caea69f2983403ef"
+    },
+    {
+      "path": "scripts/profile_gpu_linear.py",
+      "bytes": 5432,
+      "sha256": "6149278f53909195a030c55f426f0abbb8ac86c320a36539b4988e483f555cd2"
+    },
+    {
+      "path": "scripts/profile_gpu_operators.py",
+      "bytes": 8021,
+      "sha256": "4e755959e5d9aceaaa8c23925aebb36828c94b4cca7f9ffa3e17659ad9363c40"
+    },
+    {
+      "path": "scripts/profile_solver_internals.py",
+      "bytes": 3190,
+      "sha256": "40d75f09b902c2def5da1fa04a70fe2e05b39b0b5cde26eb306503eceb6972ff"
+    },
+    {
+      "path": "scripts/profile_sparse_operators.py",
+      "bytes": 8346,
+      "sha256": "960a79bf17f1df5ac1ba9d1d200352930e425a610a5a84784b0330aa081a349b"
     },
     {
       "path": "src/meshdynamics/__init__.py",
@@ -588,6 +786,11 @@
       "sha256": "a4d35bf899aac84c6938f6df6de6a540eb95e707d9b66702a4a6c27dfe5da559"
     },
     {
+      "path": "tests/test_multimesh_benchmark.py",
+      "bytes": 2831,
+      "sha256": "710b52d79e51019920708b32d0adf42e84307f20a6ad876e1605a11e2755f715"
+    },
+    {
       "path": "tests/test_nonlinear_fem.py",
       "bytes": 8844,
       "sha256": "6d2b263e89c4a95d3202ae8d5c5971d9011790838b692353df12766e9ab3f444"
@@ -596,7 +799,11 @@
       "path": "tests/test_schema.py",
       "bytes": 4297,
       "sha256": "c8e18229e6221b6b4988af86d05b273a3a08b410e5cf03680ec31b8778d52bd0"
+    },
+    {
+      "path": "tests/test_sparse_operator_probe.py",
+      "bytes": 1057,
+      "sha256": "38f6fa477744d4e9d5d3be76cf1a8274f91a97ecd0971332620e6272b774fdb8"
     }
-  ],
-  "publication_candidate_sha256": "5244f9d445858f05ce7c9ffd7dceea7390b26df3226a89601a343143b2a49a89"
+  ]
 }

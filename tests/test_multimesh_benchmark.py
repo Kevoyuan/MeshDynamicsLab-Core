@@ -46,3 +46,12 @@ def test_manifest_input_digest_mismatch(tmp_path):
     p.write_bytes(b"synthetic B")
     with pytest.raises(ValueError, match="digest"):
         bm.assert_input_digest(p, digest)
+
+def test_locked_suite_refuses_manifest_digest_mismatch(tmp_path):
+    suite=tmp_path/"suite"
+    suite.mkdir()
+    (suite/"manifest.json").write_text("{}")
+    (suite/"manifest.sha256").write_text("0"*64)
+    with pytest.raises(ValueError,match="digest"):
+        bm.replay_locked_suite(tmp_path/"out",suite)
+    assert not (tmp_path/"out").exists()

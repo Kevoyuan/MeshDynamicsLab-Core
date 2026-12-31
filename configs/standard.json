@@ -1,0 +1,73 @@
+{
+  "experiment_name": "standard_cpu",
+  "seed": 2026,
+  "num_threads": 2,
+  "units": {
+    "length": "m",
+    "time": "s",
+    "mass": "kg",
+    "force": "N",
+    "stress": "Pa",
+    "density": "kg/m^3",
+    "displacement": "m",
+    "velocity": "m/s",
+    "acceleration": "m/s^2"
+  },
+  "data": {
+    "num_train": 48,
+    "num_val": 12,
+    "num_test": 12,
+    "num_ood": 12,
+    "num_steps": 56,
+    "dt_s": 0.0010,
+    "cfl_safety_factor": 0.45,
+    "discretizations": [
+      [4, 2, 2],
+      [5, 2, 2]
+    ],
+    "ood_discretizations": [
+      [6, 2, 2]
+    ],
+    "beam_length_range_m": [0.55, 0.65],
+    "beam_width_range_m": [0.14, 0.16],
+    "beam_height_range_m": [0.14, 0.16],
+    "youngs_modulus_range_pa": [120000.0, 200000.0],
+    "ood_youngs_modulus_range_pa": [220000.0, 260000.0],
+    "poissons_ratio_range": [0.25, 0.35],
+    "density_range_kg_m3": [980.0, 1220.0],
+    "damping_alpha_range_s_inv": [0.5, 2.5],
+    "peak_force_range_n": [5.0, 12.0],
+    "ood_peak_force_range_n": [13.0, 18.0],
+    "pulse_fraction_range": [0.28, 0.58],
+    "axial_fraction_range": [-0.15, 0.15],
+    "lateral_fraction_range": [-0.25, 0.25]
+  },
+  "model": {
+    "hidden_dim": 48,
+    "num_message_passing_steps": 4,
+    "mlp_hidden_layers": 2,
+    "node_mlp_hidden_dim": 48,
+    "aggregation": "sum"
+  },
+  "training": {
+    "epochs": 12,
+    "batch_size": 32,
+    "learning_rate": 0.003,
+    "weight_decay": 0.00001,
+    "grad_clip_norm": 1.0,
+    "rollout_horizon_train": 3,
+    "input_noise_scale": 0.01,
+    "disp_loss_weight": 0.25,
+    "select_metric": "val_rollout_disp_rmse_m",
+    "scheduler_patience": 6,
+    "scheduler_factor": 0.5
+  },
+  "eval": {
+    "rollout_steps": 56,
+    "nonfinite_threshold": 1000.0,
+    "export_vtu": true,
+    "include_hic15_demo": true,
+    "benchmark_warmup": 2,
+    "benchmark_repeats": 5
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "case": "probe_50k_taper_rot_perm",
+  "dof": 50901,
+  "input_sha256": "4d8ec9b314d8d3c065ec927751ccacff8ae9a69c47cbb262b26a4a2ce2b51a47",
+  "reference_sha256": "e61a1b78d6cf6d4806ecec0c12e8e17bdaec9303c06e501b85e3e5be94620e87",
+  "load_states": 13,
+  "iters": 49,
+  "solver_plus_preflight_s": 47.37348770599999,
+  "preflight_ms": 10997.912234999945,
+  "check": {
+    "passed": true,
+    "reasons": [],
+    "max_res_abs_n": 1.7777510972800452e-10,
+    "max_res_rel": 4.083619794688967e-10,
+    "max_bc_err_m": 0.0,
+    "min_j_overall": 0.8691680344462107,
+    "max_balance_err_n": 2.4285971400772543e-11,
+    "max_moment_err_nm": 1.021226498937552e-11,
+    "max_disp_rel_vs_ref": 1.0017649184112996e-09,
+    "max_react_rel_vs_ref": 7.177323009240795e-10,
+    "max_strain_energy_rel_vs_ref": 2.1183592227386485e-09,
+    "max_total_energy_rel_vs_ref": 3.005920821069791e-15
+  },
+  "runtime": "independent development reference; one diagnostic, not new performance claim"
+}

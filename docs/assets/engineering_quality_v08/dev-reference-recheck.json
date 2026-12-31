@@ -1,0 +1,64 @@
+[
+  {
+    "case": "probe_20k_taper_rot_perm",
+    "dof": 19992,
+    "input_sha": "6cef9264ceb60ba3b5885ef5ce7f5709043d4832c93ab5b1a5481afc2c64ceba",
+    "reference_sha": "87030f80add6d4718faa867ed41d3b47efa93199737a4b63dc1b8b1d88fa9788",
+    "solve_plus_preflight_s": 21.083635574000027,
+    "verify_s": 1.5918205450000187,
+    "strict_preflight_s": 6.163720367999986,
+    "cache_lookup_s": 0.0011800249999964763,
+    "iters": 50,
+    "actual_regime": "multilevel_pcg",
+    "p1_kernel_calls": {
+      "fused_assemble_tangent": 50,
+      "csc_diag_block_gather": 50,
+      "element_loop_diag_fallback": 0
+    },
+    "check": {
+      "passed": true,
+      "reasons": [],
+      "max_res_abs_n": 3.4707065401387767e-09,
+      "max_res_rel": 7.359965797762584e-10,
+      "max_bc_err_m": 0.0,
+      "min_j_overall": 0.8839617159080212,
+      "max_balance_err_n": 2.742366272215588e-10,
+      "max_moment_err_nm": 3.3843360235873643e-10,
+      "max_disp_rel_vs_ref": 7.567080140142309e-10,
+      "max_react_rel_vs_ref": 5.437040412624898e-10,
+      "max_strain_energy_rel_vs_ref": 1.5962383953040332e-09,
+      "max_total_energy_rel_vs_ref": 2.390441944791637e-14
+    }
+  },
+  {
+    "case": "probe_50k_taper_rot_perm",
+    "dof": 50901,
+    "input_sha": "4d8ec9b314d8d3c065ec927751ccacff8ae9a69c47cbb262b26a4a2ce2b51a47",
+    "reference_sha": "e61a1b78d6cf6d4806ecec0c12e8e17bdaec9303c06e501b85e3e5be94620e87",
+    "solve_plus_preflight_s": 50.215851192,
+    "verify_s": 3.8369802290000052,
+    "strict_preflight_s": 12.638579031000006,
+    "cache_lookup_s": 0.00254351600000291,
+    "iters": 49,
+    "actual_regime": "multilevel_pcg",
+    "p1_kernel_calls": {
+      "fused_assemble_tangent": 49,
+      "csc_diag_block_gather": 49,
+      "element_loop_diag_fallback": 0
+    },
+    "check": {
+      "passed": true,
+      "reasons": [],
+      "max_res_abs_n": 1.7777510972800452e-10,
+      "max_res_rel": 4.083619794688967e-10,
+      "max_bc_err_m": 0.0,
+      "min_j_overall": 0.8691680344462107,
+      "max_balance_err_n": 2.4285971400772543e-11,
+      "max_moment_err_nm": 1.021226498937552e-11,
+      "max_disp_rel_vs_ref": 1.0017649184112996e-09,
+      "max_react_rel_vs_ref": 7.177323009240795e-10,
+      "max_strain_energy_rel_vs_ref": 2.1183592227386485e-09,
+      "max_total_energy_rel_vs_ref": 3.005920821069791e-15
+    }
+  }
+]

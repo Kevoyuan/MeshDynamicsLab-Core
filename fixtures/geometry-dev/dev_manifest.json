@@ -1,0 +1,15 @@
+{
+  "scope": "Two original synthetic ordinary development mesh inputs, original exact bytes; no industrial data or saved private manifest",
+  "cases": [
+    {
+      "case_id": "probe_20k_taper_rot_perm",
+      "input_npz_relpath": "inputs/probe_20k_taper_rot_perm.npz",
+      "input_npz_sha256": "6cef9264ceb60ba3b5885ef5ce7f5709043d4832c93ab5b1a5481afc2c64ceba"
+    },
+    {
+      "case_id": "probe_50k_taper_rot_perm",
+      "input_npz_relpath": "inputs/probe_50k_taper_rot_perm.npz",
+      "input_npz_sha256": "4d8ec9b314d8d3c065ec927751ccacff8ae9a69c47cbb262b26a4a2ce2b51a47"
+    }
+  ]
+}

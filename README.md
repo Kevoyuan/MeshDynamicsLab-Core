@@ -1,0 +1,47 @@
+# MeshDynamicsLab Core
+
+A deterministic nonlinear finite-element engineering preview. Offline heuristic learning helped discover numerical algorithms; the runtime is conventional NumPy/SciPy code. No API key, language model, trained checkpoint, commercial solver or company data is needed.
+
+## Quick start
+
+Python 3.9+ (Linux and Windows tested). Install the optional mesh and process watchdog extensions:
+
+```bash
+python -m pip install ".[io,guard]"
+meshdynamics fem import-msh --mesh examples/coupon-mm.msh --out problem.npz --length-unit mm --clamp clamp --load load --force-n 0 0 -25 --young-pa 220000 --poisson 0.3
+meshdynamics fem solve --problem problem.npz --out-dir run --hard-timeout-s 120 --hard-rss-cap-mib 1024
+meshdynamics fem verify --problem problem.npz --solution run/solution.npz
+meshdynamics fem export-vtu --problem problem.npz --solution run/solution.npz --out result.vtu
+```
+
+Open result.vtu in ParaView. Use Warp By Vector with displacement_m and factor 1; colour by von_mises_Pa. See the [synthetic coupon example](examples/README.md).
+
+## Measured engineering performance
+
+![Measured results](docs/assets/engineering_pipeline_v08/engineering-performance-v2.png)
+
+The complete Gmsh-to-verified-VTU workflow showed 1.52× and 2.00× median cold speedup on 2,592 and 6,912 free DOF respectively against a conventional FEM consistent-tangent Newton baseline (fresh sparse CSC/COLAMD direct factorization with quadratic continuation); the 384-DOF task was slightly slower. At 6,912 free DOF the solver-only median was 8.41 → 2.69 s (3.13×); the 2.00× result includes import, independent verification and VTU readback. All 18 trajectories passed independent numerical and reference comparisons. Separate strict-geometry-only cold timings showed approximately 21% less validation time at 19,992 and 50,901 free DOF; 12 fresh meshes also had identical full quality reports. These are development diagnostics on synthetic cases, with different timing boundaries, not a commercial solver benchmark.
+
+- [Engineering pipeline benchmark and raw timing evidence](docs/ENGINEERING_PIPELINE_BENCHMARK.md)
+- [Geometric preflight optimization](docs/ENGINEERING_GEOMETRY_PREFLIGHT.md)
+- [Engineering verification contract and adversarial regression](docs/ENGINEERING_QUALITY.md)
+
+Reproduce the two engineering timing experiments:
+```bash
+python scripts/benchmark_engineering_pipeline.py --out pipeline-benchmark --repeats 3
+python scripts/benchmark_geometry_preflight.py --suite fixtures/geometry-dev --out geometry-benchmark --repeats 3 --candidate-mode sphere_batched
+python scripts/check_geometry_variant.py --out fresh-geometry.json
+```
+
+## Verification and limits
+
+Whole-node clamping, first-order tetrahedra, homogeneous isotropic compressible neo-Hookean material, reference-surface dead traction, nonlinear static equilibrium. Gmsh MSH 2.2 ASCII/binary and 4.1 (ASCII tested); explicit SI conversion; no contact, plasticity, dynamics, proprietary material calibration, or general industrial certification. A strict geometric/numerical check is required; outputs fail closed, do not overwrite existing files, and are hash-bound. The optional RSS watchdog samples memory, not an OS allocation quota. No proprietary inputs or commercial solver code/data are present.
+
+```bash
+python -m pip install ".[test]"
+python -m pytest
+```
+
+This source-only release retains the numerical engine and selected engineering tests. The original private historical experiment archive, prior Git history, trained checkpoints, and full optional historical GNN replay fixtures are not included. The old v0.7 qualification is not claimed as a new independent reproduction from this source snapshot.
+
+Released under the [MIT License](LICENSE). Third-party dependency sources: [NOTICE](NOTICE.md).

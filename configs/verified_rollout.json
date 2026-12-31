@@ -1,0 +1,88 @@
+{
+  "experiment_name": "verified_rollout_v02",
+  "protocol_version": "1.0.0",
+  "seed_namespace": 2037,
+  "num_threads": 2,
+  "frozen_baseline": {
+    "checkpoint_path": "artifacts/standard_run/run/gnn/best_checkpoint.pt",
+    "normalizer_path": "artifacts/standard_run/run/gnn/normalizer.json",
+    "standard_config_path": "configs/standard.json",
+    "expected_checkpoint_sha256": "a698aceba0eca3e9190fb62e9baa0f6c0e46bf2bd5843648795c199473b935ce",
+    "expected_normalizer_sha256": "9d491f5a285a8c1cc4a76a2d5ebe18d47cdafb37e5b1271156bb3ed85b197f2d",
+    "expected_standard_config_sha256": "68254cb2005790b6b97d85bc34dca808079a5b988fd1121cfc2b0fb4c375051b"
+  },
+  "units": {
+    "length": "m",
+    "time": "s",
+    "mass": "kg",
+    "force": "N",
+    "stress": "Pa",
+    "density": "kg/m^3",
+    "displacement": "m",
+    "velocity": "m/s",
+    "acceleration": "m/s^2"
+  },
+  "simulation": {
+    "num_steps": 56,
+    "dt_s": 0.0010,
+    "cfl_safety_factor": 0.45,
+    "beam_length_range_m": [0.55, 0.65],
+    "beam_width_range_m": [0.14, 0.16],
+    "beam_height_range_m": [0.14, 0.16],
+    "poissons_ratio_range": [0.25, 0.35],
+    "density_range_kg_m3": [980.0, 1220.0],
+    "damping_alpha_range_s_inv": [0.5, 2.5],
+    "pulse_fraction_range": [0.28, 0.58],
+    "axial_fraction_range": [-0.15, 0.15],
+    "lateral_fraction_range": [-0.25, 0.25]
+  },
+  "id_ranges": {
+    "discretizations": [[4, 2, 2], [5, 2, 2]],
+    "youngs_modulus_range_pa": [120000.0, 200000.0],
+    "peak_force_range_n": [5.0, 12.0]
+  },
+  "ood_ranges": {
+    "discretizations": [[6, 2, 2]],
+    "youngs_modulus_range_pa": [220000.0, 260000.0],
+    "peak_force_range_n": [13.0, 18.0]
+  },
+  "groups": [
+    {"name": "cal_id", "role": "calibration", "count": 4, "seed_offset": 1000, "shift_mesh": false, "shift_material": false, "shift_load": false},
+    {"name": "cal_mat", "role": "calibration", "count": 4, "seed_offset": 2000, "shift_mesh": false, "shift_material": true, "shift_load": false},
+    {"name": "cal_mesh", "role": "calibration", "count": 4, "seed_offset": 3000, "shift_mesh": true, "shift_material": false, "shift_load": false},
+    {"name": "cal_load", "role": "calibration", "count": 4, "seed_offset": 4000, "shift_mesh": false, "shift_material": false, "shift_load": true},
+    {"name": "final_id", "role": "final", "count": 8, "seed_offset": 11000, "shift_mesh": false, "shift_material": false, "shift_load": false},
+    {"name": "final_mat_ood", "role": "final", "count": 8, "seed_offset": 12000, "shift_mesh": false, "shift_material": true, "shift_load": false},
+    {"name": "final_mesh_ood", "role": "final", "count": 8, "seed_offset": 13000, "shift_mesh": true, "shift_material": false, "shift_load": false},
+    {"name": "final_load_ood", "role": "final", "count": 8, "seed_offset": 14000, "shift_mesh": false, "shift_material": false, "shift_load": true},
+    {"name": "final_combined_ood", "role": "final", "count": 8, "seed_offset": 15000, "shift_mesh": true, "shift_material": true, "shift_load": true}
+  ],
+  "verification": {
+    "force_norm_floor_n": 1.0e-6,
+    "energy_norm_floor_j": 1.0e-9,
+    "hard_residual_rel_tol": 1.0e-8,
+    "hard_energy_rel_tol": 1.0e-7,
+    "hard_bc_tol": 1.0e-12,
+    "hard_kinematic_v_tol_m_s": 1.0e-8,
+    "hard_kinematic_u_tol_m": 1.0e-10,
+    "min_tet_volume_ratio": 0.5,
+    "max_tet_volume_ratio": 1.5,
+    "sampled_coverages": [0.10, 0.25]
+  },
+  "risk_protocol": {
+    "disp_vec_rmse_tol_m": 0.00015,
+    "disp_nrmse_tol": 0.25,
+    "early_warning_steps": 5,
+    "zero_denom_eps": 1.0e-12,
+    "max_unsafe_acceptance_rate": 0.05,
+    "ema_alpha": 0.5,
+    "num_threshold_candidates": 41
+  },
+  "adaptive_protocol": {
+    "periodic_intervals": [4, 8, 12, 16],
+    "benchmark_warmup": 2,
+    "benchmark_repeats": 5,
+    "benchmark_case_indices": [0],
+    "max_fem_budget_steps": 56
+  }
+}

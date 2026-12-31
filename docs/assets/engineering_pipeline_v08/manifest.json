@@ -1,0 +1,73 @@
+{
+  "scope": "fresh synthetic development engineering pipeline, not industrial",
+  "cases": [
+    {
+      "case": "small",
+      "dims": [
+        8,
+        3,
+        3
+      ],
+      "grading": 1.0,
+      "bulge": 0.0,
+      "dof": 384,
+      "mesh": "fixtures/small.msh",
+      "sha256": "05e054af4519de1a54a5a8d0b59121a2f642070fce37435238f1a62c3a19d4a0"
+    },
+    {
+      "case": "medium",
+      "dims": [
+        24,
+        5,
+        5
+      ],
+      "grading": 1.15,
+      "bulge": 0.03,
+      "dof": 2592,
+      "mesh": "fixtures/medium.msh",
+      "sha256": "fc4fdcc73b02d51bbc25ecd80b1fd0bbe5966a6eee642f81392b74c23f772faa"
+    },
+    {
+      "case": "large",
+      "dims": [
+        36,
+        7,
+        7
+      ],
+      "grading": 1.1,
+      "bulge": 0.02,
+      "dof": 6912,
+      "mesh": "fixtures/large.msh",
+      "sha256": "97a55ca9ea392fff565aff8cbd5e47eef12f474cb9bb7eea16a59c97c8a5b0e6"
+    }
+  ],
+  "methods": [
+    "classical_newton_csc_colamd_quad",
+    "adaptive_p1_injected"
+  ],
+  "repeats": 3,
+  "settings": {
+    "abs_tol_n": 1e-08,
+    "rel_tol": 1e-08,
+    "force_norm_floor_n": 1e-06,
+    "max_iter": 30,
+    "max_cutbacks": 4,
+    "min_j_accept": 0.0001,
+    "armijo_c1": 0.0001,
+    "max_line_search": 15,
+    "timeout_s": 120.0,
+    "timeout_penalty_s": 120.0,
+    "memory_cap_mb": 3584.0,
+    "num_threads": 2
+  },
+  "force_N": [
+    3.0,
+    5.0,
+    -55.0
+  ],
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "python": "3.12.16",
+  "numpy": "2.3.5",
+  "meshio": "5.3.5",
+  "ordering": "alternating method order by repeat"
+}

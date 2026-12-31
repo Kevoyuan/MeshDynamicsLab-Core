@@ -1,0 +1,22 @@
+[
+  {
+    "case": "probe_20k_taper_rot_perm",
+    "dof": 19992,
+    "sphere_s": 4.869845546000022,
+    "aabb_linf_s": 4.916916470999979,
+    "median_reduction": -0.009665794234197111,
+    "sphere_peak_rss_mib": 267.0078125,
+    "aabb_peak_rss_mib": 237.8203125,
+    "quality_identical": true
+  },
+  {
+    "case": "probe_50k_taper_rot_perm",
+    "dof": 50901,
+    "sphere_s": 13.005441044999998,
+    "aabb_linf_s": 13.623048817999916,
+    "median_reduction": -0.047488414338501705,
+    "sphere_peak_rss_mib": 392.10546875,
+    "aabb_peak_rss_mib": 358.625,
+    "quality_identical": true
+  }
+]

@@ -1,0 +1,63 @@
+name: Engineering CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  source-only:
+    name: Core / ${{ matrix.os }} / Python ${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - python: '3.9'
+            os: ubuntu-24.04
+          - python: '3.12'
+            os: ubuntu-latest
+          - python: '3.12'
+            os: windows-latest
+    env:
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+      VECLIB_MAXIMUM_THREADS: '2'
+      MKL_NUM_THREADS: '2'
+      NUMEXPR_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install core and tests (no torch)
+        run: python -m pip install '.[test]'
+      - name: Critical syntax and undefined-name lint
+        if: matrix.python == '3.12'
+        run: |
+          python -m pip install ruff==0.17.8
+          python -m ruff check --select E9,F63,F7,F82 src/meshdynamics/engineering src/meshdynamics/adaptive_solver_research/p1_injected.py src/meshdynamics/multilevel_research/mechanisms.py tests/test_engineering_quality.py tests/test_engineering_mesh_io.py tests/test_engineering_geometry_broadphase.py src/meshdynamics/general_mesh_research/contract.py
+      - name: Source-only engineering and numerical tests
+        run: python -m pytest -o addopts="" -q tests/test_engineering_v08.py tests/test_engineering_quality.py tests/test_engineering_mesh_io.py tests/test_engineering_geometry_broadphase.py tests/test_general_mesh_research_contract.py tests/test_fem.py tests/test_nonlinear_fem.py tests/test_schema.py
+      - name: Installed CLI outside the checkout
+        shell: python
+        run: |
+          import importlib.util, json, os, subprocess
+          from pathlib import Path
+          assert importlib.util.find_spec("torch") is None
+          smoke = Path(os.environ["RUNNER_TEMP"]) / "mesh-smoke"
+          smoke.mkdir()
+          def run(*args):
+              subprocess.run(["meshdynamics", "fem", *args], cwd=smoke, check=True)
+          run("example", "--out", "problem.npz")
+          run("solve", "--problem", "problem.npz", "--out-dir", "run", "--hard-timeout-s", "60", "--hard-rss-cap-mib", "1024")
+          run("verify", "--problem", "problem.npz", "--solution", "run/solution.npz")
+          d = json.loads((smoke / "run/verification.json").read_text(encoding="utf-8"))
+          assert d["status"] == "passed" and d["independent_check"]["passed"]
+          assert d["problem"]["n_load_states"] == 13
+          assert d["resources"]["sampled_peak_rss_mib"] > 0

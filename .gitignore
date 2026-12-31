@@ -1,0 +1,18 @@
+.venv/
+__pycache__/
+.pytest_cache/
+*.py[cod]
+*.egg-info/
+artifacts/
+runs/
+data/
+.DS_Store
+*.pt
+*.npz
+
+build/
+dist/
+
+# Reviewed synthetic benchmark inputs only.
+!fixtures/geometry-dev/inputs/probe_20k_taper_rot_perm.npz
+!fixtures/geometry-dev/inputs/probe_50k_taper_rot_perm.npz

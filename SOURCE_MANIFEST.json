@@ -1,0 +1,602 @@
+{
+  "scope": "Independent MIT-licensed source-only release; source snapshot plus explicitly reviewed publication and baseline-label changes.",
+  "source_commit": "98ff1b854630cba136a13f3c5aabc7e9e92f11e1",
+  "files": [
+    {
+      "path": ".github/workflows/ci.yml",
+      "bytes": 2894,
+      "sha256": "9deeaf4194d134881fec95c3aa3e92fd78ee8f226bdbb62734da6dba5de9dd0a"
+    },
+    {
+      "path": ".gitignore",
+      "bytes": 278,
+      "sha256": "5dca23ed1939916a443419245d8136f8aa83370fad07368bbec06fade35be2fa"
+    },
+    {
+      "path": "LICENSE",
+      "bytes": 1071,
+      "sha256": "daeed764e94810b58383b3bb60a34d19aa48cba584d34ac0ac831337fb3268af"
+    },
+    {
+      "path": "NOTICE.md",
+      "bytes": 1184,
+      "sha256": "51b0ee2edddd985aca317de1e52dc69c7ae774c4bcd3d9daef0736c12b37d0ff"
+    },
+    {
+      "path": "README.md",
+      "bytes": 3790,
+      "sha256": "0701171a3cad4302cfbdd9c8d8b8efa49b2abbb7c357b77dd94a48f40858c761"
+    },
+    {
+      "path": "configs/nonlinear_v03.json",
+      "bytes": 4017,
+      "sha256": "d5cd1fffe2bd6e99c5f28f74b90b9aa0525f9d0a4514599637cc9b0c3a56e042"
+    },
+    {
+      "path": "configs/smoke.json",
+      "bytes": 1823,
+      "sha256": "8bc38270f46839897d456d5e88f5d5988c855197746c1c0f4f18663ea2726d62"
+    },
+    {
+      "path": "configs/standard.json",
+      "bytes": 1837,
+      "sha256": "68254cb2005790b6b97d85bc34dca808079a5b988fd1121cfc2b0fb4c375051b"
+    },
+    {
+      "path": "configs/verified_rollout.json",
+      "bytes": 3831,
+      "sha256": "510bf5b63146c00ba481172445a9a546702a6c3dd3c6dcf607d9f535f0af18f5"
+    },
+    {
+      "path": "docs/ENGINEERING_GEOMETRY_PREFLIGHT.md",
+      "bytes": 3405,
+      "sha256": "096bc13dcf8102e0fa6a1d0218b7beb677493ca0bffb9d14dc50f93155d9d72c"
+    },
+    {
+      "path": "docs/ENGINEERING_PIPELINE_BENCHMARK.md",
+      "bytes": 2084,
+      "sha256": "69f686f1620981d21c7c95082e03f1f2d4178c7908829e8b839d7d9d99dd3045"
+    },
+    {
+      "path": "docs/ENGINEERING_QUALITY.md",
+      "bytes": 5161,
+      "sha256": "e5bb14cec76dc7560d162f09bb9ddc792b09fe0f79f7946416f07e46b987f9d0"
+    },
+    {
+      "path": "docs/assets/engineering_pipeline_v08/engineering-performance-v2.pdf",
+      "bytes": 32037,
+      "sha256": "b82cf9b7f7b9ca612f0ef0f29e082c7fa0af49e837728469d7ae5f83b753a7c7"
+    },
+    {
+      "path": "docs/assets/engineering_pipeline_v08/engineering-performance-v2.png",
+      "bytes": 264620,
+      "sha256": "6ce7b1d1d723228faf731a534f55abd14ecd023e92028c19ccd8c405db4ad0b1"
+    },
+    {
+      "path": "docs/assets/engineering_pipeline_v08/engineering-performance-v2.svg",
+      "bytes": 26353,
+      "sha256": "9afdb946f7e96cbdc451242d60a5d66a68140d917e1291a32152b2ffc255b28a"
+    },
+    {
+      "path": "docs/assets/engineering_pipeline_v08/figure_editorial.py",
+      "bytes": 6275,
+      "sha256": "33ddc8300cee7988699ef96b2beaedbeb0d0ee84a27fd12ded84dac5e384fa98"
+    },
+    {
+      "path": "docs/assets/engineering_pipeline_v08/manifest.json",
+      "bytes": 1572,
+      "sha256": "4e7f28ff79259295215274afaac42820a83e6e11c4e6ab0a51c0c38ab5dfaaa0"
+    },
+    {
+      "path": "docs/assets/engineering_pipeline_v08/polish-log.md",
+      "bytes": 1032,
+      "sha256": "1bc17cb5a7df87177e3bff0881833fa4d849ec2eb1f4f1f1cb756f358377cd24"
+    },
+    {
+      "path": "docs/assets/engineering_pipeline_v08/summary.json",
+      "bytes": 3413,
+      "sha256": "c42e6982204a43d6f611d2388093ff01ff93d36285a5255f4ee38378ecf42fc8"
+    },
+    {
+      "path": "docs/assets/engineering_pipeline_v08/trials.json",
+      "bytes": 34409,
+      "sha256": "a6a8a5b3ccb02fbd2c642f31381bbd00f0bc6ba67468948c35cf34b0c11e355b"
+    },
+    {
+      "path": "docs/assets/engineering_quality_v08/dev-reference-recheck.json",
+      "bytes": 2328,
+      "sha256": "c73d15837b41a1aee624099ee0cecf91298d4868659a8fadab19a106f7985381"
+    },
+    {
+      "path": "docs/assets/geometry_preflight_v09/aabb-summary.json",
+      "bytes": 591,
+      "sha256": "e68dd2b62eed6a350d2d2d83124e049a3182dc13905de22d43ff6395f3e4a1eb"
+    },
+    {
+      "path": "docs/assets/geometry_preflight_v09/aabb-trials.json",
+      "bytes": 15977,
+      "sha256": "a7497a2bb39c16a48c7e089a83eb6dd0309697ff4b7ba17cf44e106bce73f4fd"
+    },
+    {
+      "path": "docs/assets/geometry_preflight_v09/batched-summary.json",
+      "bytes": 615,
+      "sha256": "5a46a835f5993b39584063df1be3781d654d0d6cbef4f60eaedad4286487795b"
+    },
+    {
+      "path": "docs/assets/geometry_preflight_v09/batched-trials.json",
+      "bytes": 15988,
+      "sha256": "287753fe1b4655982d579908fb7ef2e9e1d8c78ecd7c7d3c07fc5cb4c8121320"
+    },
+    {
+      "path": "docs/assets/geometry_preflight_v09/fresh-differential.json",
+      "bytes": 7502,
+      "sha256": "8fc3d8bb65ac948cffd88cc62b3a634eea144cbc0dae8d8cf19572f3be451e35"
+    },
+    {
+      "path": "docs/assets/geometry_preflight_v09/verified-50k-recheck.json",
+      "bytes": 973,
+      "sha256": "40af8f2133270f325e291fd9dfa56a10b4b6555851cb0f43f710a9b3dba82a99"
+    },
+    {
+      "path": "examples/README.md",
+      "bytes": 1662,
+      "sha256": "505add562befe4a9fe8e872221b1f8b2ce7ef60d6fccb5db0c0af4d7ffb7bcbb"
+    },
+    {
+      "path": "examples/coupon-mm.msh",
+      "bytes": 5873,
+      "sha256": "1cec3dab034909fa020cf67844b834625db061468b9fd21fc47dce600bc11952"
+    },
+    {
+      "path": "fixtures/geometry-dev/dev_manifest.json",
+      "bytes": 592,
+      "sha256": "01558c6de37e0bc422a84879201afc0cc12fab6f86b36855b35112c0c3aa7d7f"
+    },
+    {
+      "path": "fixtures/geometry-dev/inputs/probe_20k_taper_rot_perm.npz",
+      "bytes": 484684,
+      "sha256": "6cef9264ceb60ba3b5885ef5ce7f5709043d4832c93ab5b1a5481afc2c64ceba"
+    },
+    {
+      "path": "fixtures/geometry-dev/inputs/probe_50k_taper_rot_perm.npz",
+      "bytes": 1353279,
+      "sha256": "4d8ec9b314d8d3c065ec927751ccacff8ae9a69c47cbb262b26a4a2ce2b51a47"
+    },
+    {
+      "path": "pyproject.toml",
+      "bytes": 1102,
+      "sha256": "a518f13d34a3e5e4164c46e25a88341c1b3197d827968c53412286fd22360e28"
+    },
+    {
+      "path": "scripts/benchmark_engineering_pipeline.py",
+      "bytes": 10578,
+      "sha256": "cfa488e6bb5749406bb68310c40cf6774b76f45d2844c2fa5c9ff45a29614a90"
+    },
+    {
+      "path": "scripts/benchmark_geometry_preflight.py",
+      "bytes": 3296,
+      "sha256": "9ef14b3f4f6fd2bd3effbab04d5ec0dc34f769fc9602471e565ecc70e7a2928c"
+    },
+    {
+      "path": "scripts/check_geometry_variant.py",
+      "bytes": 2832,
+      "sha256": "9978f99c9d626b6a76cd5a3099c52536aeb7ec86fea34b4a18435da96025b7a1"
+    },
+    {
+      "path": "src/meshdynamics/__init__.py",
+      "bytes": 296,
+      "sha256": "f35d9b2e2a9f53e8b3343e69a3c35834dfa4fd659ec2e10b325f5d6680714c22"
+    },
+    {
+      "path": "src/meshdynamics/adaptive.py",
+      "bytes": 19890,
+      "sha256": "bd6c3efb9480efd5e2869c0929ff161af33db7963ee3b4bf7ce0773e4192447f"
+    },
+    {
+      "path": "src/meshdynamics/adaptive_solver_research/__init__.py",
+      "bytes": 916,
+      "sha256": "a545af86fd1d8b3f8b2171bb1fb16877e1c2750ceedf2f8e84cac9728e4f2dde"
+    },
+    {
+      "path": "src/meshdynamics/adaptive_solver_research/calibrate.py",
+      "bytes": 11892,
+      "sha256": "b24f9ebf8680d42bb4184a3ec33e4bd9040a30c8d7a4dbf9b7bb201a2caad367"
+    },
+    {
+      "path": "src/meshdynamics/adaptive_solver_research/candidate.py",
+      "bytes": 6251,
+      "sha256": "a739835a50d33ff5dc5568c17a25a71f9c07c75648c396a360daa9f4cc013915"
+    },
+    {
+      "path": "src/meshdynamics/adaptive_solver_research/cost_model.py",
+      "bytes": 4881,
+      "sha256": "38cf9010c7efb912a899760c87e9f94ef5baf69e8228d94f5354a8014b6cb96d"
+    },
+    {
+      "path": "src/meshdynamics/adaptive_solver_research/experiment.py",
+      "bytes": 17322,
+      "sha256": "0eeabe72278d39266b9fa46ab024c982e28c0b909c09d9ecee4390cd03d0de7a"
+    },
+    {
+      "path": "src/meshdynamics/adaptive_solver_research/features.py",
+      "bytes": 8043,
+      "sha256": "ea63a4bfbfccedcf1ae5bdbe8c29e2ada4380a86cfc6d9b73386eb5adf8c1f04"
+    },
+    {
+      "path": "src/meshdynamics/adaptive_solver_research/kernels.py",
+      "bytes": 7211,
+      "sha256": "b1f0c49c99a38b486b265d65ab4b672aaec4bd6b2a3ab89c3434465b8901c1d4"
+    },
+    {
+      "path": "src/meshdynamics/adaptive_solver_research/p1_candidate.py",
+      "bytes": 6055,
+      "sha256": "69ba3e33b67e0372a74edef91e154de44fbb1a42c75951b5babe660808cd1b3f"
+    },
+    {
+      "path": "src/meshdynamics/adaptive_solver_research/p1_freeze.py",
+      "bytes": 2378,
+      "sha256": "d3be6c9c0b0c606239709c1fa3ed78077a49083a88c2a8fd73e8ad849e67cf28"
+    },
+    {
+      "path": "src/meshdynamics/adaptive_solver_research/p1_injected.py",
+      "bytes": 8300,
+      "sha256": "c656f238f5c0bed2056be34aedcb681bac79b522509590fb4a6c3eeda421401c"
+    },
+    {
+      "path": "src/meshdynamics/adaptive_solver_research/p1_profile.py",
+      "bytes": 10062,
+      "sha256": "1b32c8e43d341018c2f0868e8263a84496b6d8b717a7366c8b146b0293197349"
+    },
+    {
+      "path": "src/meshdynamics/adaptive_solver_research/p1_screen.py",
+      "bytes": 4871,
+      "sha256": "0f25d92f1ec0818a5fe410b4d4e5abc89d0e15814f678b1fdd53af3bcfbffd08"
+    },
+    {
+      "path": "src/meshdynamics/adaptive_solver_research/selector.py",
+      "bytes": 11256,
+      "sha256": "2e695d9bee94b5115450477585fbcee2f511bde7d84149f4437f143f5e023010"
+    },
+    {
+      "path": "src/meshdynamics/cli.py",
+      "bytes": 11863,
+      "sha256": "45597081762dd2bf24fd8bd6d6c2115baf66c284a45346c82a4a456ea187ba63"
+    },
+    {
+      "path": "src/meshdynamics/config.py",
+      "bytes": 9958,
+      "sha256": "504a97976a9eb086fc331ede8103208cb466c064ed3a8dfb6d258182db1f37ec"
+    },
+    {
+      "path": "src/meshdynamics/dataset.py",
+      "bytes": 8813,
+      "sha256": "632990c852a184feb031802d1db31f227b96d7b04176bed884099dbc3bbec482"
+    },
+    {
+      "path": "src/meshdynamics/engineering/__init__.py",
+      "bytes": 735,
+      "sha256": "3894694df922d303ee474f7805a225b4454f179178d79c1a60eb8568b41801f4"
+    },
+    {
+      "path": "src/meshdynamics/engineering/api.py",
+      "bytes": 14101,
+      "sha256": "9d2a7b00017aea94cd5859112168d1d9486d3b49b67339f403e7452519f61691"
+    },
+    {
+      "path": "src/meshdynamics/engineering/cli.py",
+      "bytes": 18429,
+      "sha256": "00b099fce0958026c7da8d9d7abdf4a1b39f7aa231f9b59767921a57a76cb9b3"
+    },
+    {
+      "path": "src/meshdynamics/engineering/mesh_io.py",
+      "bytes": 11869,
+      "sha256": "6426dfb32f38e36d36c3b158d1028400ffc17853d033a3a1c8615a75860efe76"
+    },
+    {
+      "path": "src/meshdynamics/engineering/watchdog.py",
+      "bytes": 6865,
+      "sha256": "a4405629d5bab5515f47c4de0071a61040dd172e367a52a8ff58fe1b112fce91"
+    },
+    {
+      "path": "src/meshdynamics/eval.py",
+      "bytes": 23568,
+      "sha256": "1bf15840637053ab94ca3bd0e4eeb0811a8b9ff5039718bd529d2b8a62c389ba"
+    },
+    {
+      "path": "src/meshdynamics/features.py",
+      "bytes": 9298,
+      "sha256": "391c17f4b721e4061320dae00491d35ceffb19f36be3204c7255eb5a5cc523e0"
+    },
+    {
+      "path": "src/meshdynamics/fem.py",
+      "bytes": 17211,
+      "sha256": "4ed6948b7db3103a136b6ca5e4a8935a9e4e80ee20f078075898b6063d8419ec"
+    },
+    {
+      "path": "src/meshdynamics/general_mesh_research/README.md",
+      "bytes": 3778,
+      "sha256": "4379a4e256b7bbd4067f17fc58ee8659c17f56669843925bd87548a7231bd9b2"
+    },
+    {
+      "path": "src/meshdynamics/general_mesh_research/__init__.py",
+      "bytes": 442,
+      "sha256": "8ca6a4a47f7fb68cb74959908b984bdc5a68e5fd4dad3d4cff40cacb57a20767"
+    },
+    {
+      "path": "src/meshdynamics/general_mesh_research/baselines.py",
+      "bytes": 17224,
+      "sha256": "dfb6557093b52e04cdf69a69d4265bd303ffe33088d538ebf2ee4ac7ebbe66ef"
+    },
+    {
+      "path": "src/meshdynamics/general_mesh_research/checker.py",
+      "bytes": 17401,
+      "sha256": "11fd7bfb294c40ea8e795856bed7584002f4ff01ab290d6e142308e15988588c"
+    },
+    {
+      "path": "src/meshdynamics/general_mesh_research/cli.py",
+      "bytes": 6680,
+      "sha256": "36775102d830f9e17646499ebf9efa7087c05bcee016e2a08e70e7a6509ffa06"
+    },
+    {
+      "path": "src/meshdynamics/general_mesh_research/contract.py",
+      "bytes": 50933,
+      "sha256": "00d6eff681d03571ccd3cfed040260c2f0d6c25f35eb93a77a6351275df39e6f"
+    },
+    {
+      "path": "src/meshdynamics/general_mesh_research/dev_cases.py",
+      "bytes": 12806,
+      "sha256": "97348023602c0256bfda5723511d9e3e378814db829d8c962c22548d7eb95be2"
+    },
+    {
+      "path": "src/meshdynamics/general_mesh_research/g1_cache.py",
+      "bytes": 16269,
+      "sha256": "541acfc60c0e4b44b5e3d53e8ad62a6cb7e3f035168da5f028da6bd616eb0cf4"
+    },
+    {
+      "path": "src/meshdynamics/general_mesh_research/g1_candidate.py",
+      "bytes": 3086,
+      "sha256": "6f0f2d37977289694050880d82fd2e2e404c375759a9dc6ebf116cde899730dc"
+    },
+    {
+      "path": "src/meshdynamics/general_mesh_research/g1_experiment.py",
+      "bytes": 19898,
+      "sha256": "50ace752a4beef1dba7e4d3b5c60b40228a3048302a3e90110ce09069f8d41ad"
+    },
+    {
+      "path": "src/meshdynamics/general_mesh_research/g1_mechanisms.py",
+      "bytes": 76672,
+      "sha256": "24fd9db34ba4708a9bf52cf3f5dc8b1b894ff0e43c5d4ee58ed77ba9319c48b5"
+    },
+    {
+      "path": "src/meshdynamics/general_mesh_research/geometry.py",
+      "bytes": 51011,
+      "sha256": "31435a48bdd09a0bc0b6731f4c500ff63a07976346df2d42021cfd675ac43295"
+    },
+    {
+      "path": "src/meshdynamics/general_mesh_research/incumbent_v04.py",
+      "bytes": 25945,
+      "sha256": "e0835604da105c8f3e45fb4ef70fbfe16b53d6010bf4ddf675aaab0dfa3329bb"
+    },
+    {
+      "path": "src/meshdynamics/general_mesh_research/profile.py",
+      "bytes": 6068,
+      "sha256": "f6d2f024906a0f088ae5132a3c6056fe77e4b9e6a4ddf0fc2e040c294499b14d"
+    },
+    {
+      "path": "src/meshdynamics/general_mesh_research/reference.py",
+      "bytes": 18790,
+      "sha256": "c809f9607428fa97e0659226c17c031aa365ef44888cdc988bf3a5e5d102c9d4"
+    },
+    {
+      "path": "src/meshdynamics/general_mesh_research/runner.py",
+      "bytes": 54083,
+      "sha256": "2546995b187379f447860be9fc245fbbd10b5ab9ca098fdf74eddc21db489ac7"
+    },
+    {
+      "path": "src/meshdynamics/general_mesh_research/worker.py",
+      "bytes": 5871,
+      "sha256": "fdd0c0a5422b716234b1726a6a24a39e7ec695d9b4637a40ec5dbd8c8c39b688"
+    },
+    {
+      "path": "src/meshdynamics/models.py",
+      "bytes": 7057,
+      "sha256": "91ff0fffc235e52b1dcf79373fc58d6b2338d2748eef86be40be7969bf06bfc6"
+    },
+    {
+      "path": "src/meshdynamics/multilevel_research/__init__.py",
+      "bytes": 322,
+      "sha256": "674c886f3b83a77a71dd8dbbb3a4ce70b671ea5d863ef651495505b7602ead28"
+    },
+    {
+      "path": "src/meshdynamics/multilevel_research/amg_baseline.py",
+      "bytes": 12309,
+      "sha256": "80a4220406f0060ed3a784cb1db617cb1aeff734d550d8f20d339ca1db1fc9f1"
+    },
+    {
+      "path": "src/meshdynamics/multilevel_research/candidate.py",
+      "bytes": 2144,
+      "sha256": "e5a0d52dd825bb0238a11d01fd412f2e428e65188bec044000854a8c9dbced28"
+    },
+    {
+      "path": "src/meshdynamics/multilevel_research/comparator_50k.py",
+      "bytes": 13793,
+      "sha256": "2be3b1990ef77a9b2579b90e45e59470246abfcf059c968a91b6c01f33b20215"
+    },
+    {
+      "path": "src/meshdynamics/multilevel_research/dev_suite_v06.py",
+      "bytes": 12414,
+      "sha256": "db6bf2ec12115a36e3a1afdb4df35dacb3938354b19a69f943cf99c069cf7302"
+    },
+    {
+      "path": "src/meshdynamics/multilevel_research/experiment.py",
+      "bytes": 8388,
+      "sha256": "728d675b9b34d34b37f806298d805af2141a699e319e55d7a86e28d9b028a1f4"
+    },
+    {
+      "path": "src/meshdynamics/multilevel_research/freeze_guard.py",
+      "bytes": 2510,
+      "sha256": "e8d34737f823811e84766bafbe5b622d877f24806d16e8c7b455a8da536c1369"
+    },
+    {
+      "path": "src/meshdynamics/multilevel_research/hierarchy.py",
+      "bytes": 18308,
+      "sha256": "eaf42ff3bf5a2451bf70b127b293a3a083cd12fa5c6f897077e88d41e12952ef"
+    },
+    {
+      "path": "src/meshdynamics/multilevel_research/krylov.py",
+      "bytes": 9853,
+      "sha256": "143eca28b33e008d0bd0047049b2e398d7cb6c154019cd7d8c8093658259c997"
+    },
+    {
+      "path": "src/meshdynamics/multilevel_research/mechanisms.py",
+      "bytes": 46099,
+      "sha256": "0c1552a891c3817c1bb6e2f4f3259c5f464bca82397b9780b55f504ffcd085ff"
+    },
+    {
+      "path": "src/meshdynamics/multilevel_research/smoothers.py",
+      "bytes": 9014,
+      "sha256": "294800c5e05c771f38b9b4d23575ca576359d38732f3b965b5ed17e192867712"
+    },
+    {
+      "path": "src/meshdynamics/nonlinear_data.py",
+      "bytes": 16694,
+      "sha256": "bbfbb44084d2fc93593d03ddefd62774af233e82a50e7d81932ae9ab70a23cb8"
+    },
+    {
+      "path": "src/meshdynamics/nonlinear_eval.py",
+      "bytes": 58131,
+      "sha256": "58888c178b23cffc46086bb264f401161665eec6c72770743f055f946e6a9ac5"
+    },
+    {
+      "path": "src/meshdynamics/nonlinear_fem.py",
+      "bytes": 30129,
+      "sha256": "1b7c424e8b89d62e1178f3001bb022e237d6f8fde2f6cc40f775b5f97b551be7"
+    },
+    {
+      "path": "src/meshdynamics/nonlinear_models.py",
+      "bytes": 28777,
+      "sha256": "96942ca871803835f3542b7486fde1a107d3241a3792b1b44b2eb567478f8111"
+    },
+    {
+      "path": "src/meshdynamics/risk.py",
+      "bytes": 27491,
+      "sha256": "a2c98ba08665b60f56a8504a467f6db83605704d4ca84cb94eef7d7cf811e539"
+    },
+    {
+      "path": "src/meshdynamics/schema.py",
+      "bytes": 16181,
+      "sha256": "305c877c1a0549b2c75b7b2abc05c0eac708460d36efd31f2ffb0c49e68513db"
+    },
+    {
+      "path": "src/meshdynamics/solver_research/__init__.py",
+      "bytes": 166,
+      "sha256": "3d0cdd4ab4518247b44dc49d38430b3ecca53797c2c44f0a882ef17be5d9318a"
+    },
+    {
+      "path": "src/meshdynamics/solver_research/baselines.py",
+      "bytes": 13670,
+      "sha256": "ed6401c1c1ab33983049903c05e8f235fc4946005ceeb3a419baa9eba5b88b31"
+    },
+    {
+      "path": "src/meshdynamics/solver_research/candidate.py",
+      "bytes": 33907,
+      "sha256": "69033f3118ad5d461f3b6ab554803011533dc923174b4d5401d1fd8696e05184"
+    },
+    {
+      "path": "src/meshdynamics/solver_research/candidate_lab.py",
+      "bytes": 42363,
+      "sha256": "d260643a43851a3afb503e70d8c9c249a0ea4882db834fbb92c7673dffc96b73"
+    },
+    {
+      "path": "src/meshdynamics/solver_research/checker.py",
+      "bytes": 14127,
+      "sha256": "b331c045f978efd7d6edcdb0f781b0cb9dd7f8c4b9b8f2cb2ef961ade88956af"
+    },
+    {
+      "path": "src/meshdynamics/solver_research/cli.py",
+      "bytes": 4344,
+      "sha256": "193a0fded24cf3d59c279281115222105be20bc1ccf40a79e8f213da36aabfb9"
+    },
+    {
+      "path": "src/meshdynamics/solver_research/m1_experiments.py",
+      "bytes": 11269,
+      "sha256": "7c1cd69566d3016965bc958aea6d090aca14f1b5fa36e6e799232c100db71964"
+    },
+    {
+      "path": "src/meshdynamics/solver_research/profile.py",
+      "bytes": 1934,
+      "sha256": "290cc619b1754d72f1c1a598f6b0f6a9a7c68060869349f8d01f8b2c8a27458a"
+    },
+    {
+      "path": "src/meshdynamics/solver_research/runner.py",
+      "bytes": 19829,
+      "sha256": "879ca790012f7d0528cf257cdf33a3da73bfba7383b6fc698fab23c889a07418"
+    },
+    {
+      "path": "src/meshdynamics/solver_research/schema.py",
+      "bytes": 11546,
+      "sha256": "e81357344255a812822eac8cb8d5aaaa7fc69b71609eab6129b11e9592c62b4a"
+    },
+    {
+      "path": "src/meshdynamics/train.py",
+      "bytes": 15803,
+      "sha256": "d77168aae0e0d0f4448c429f36193d70acf85dce0d0887c657d0c66e3b9751e1"
+    },
+    {
+      "path": "src/meshdynamics/verified_experiment.py",
+      "bytes": 19703,
+      "sha256": "8e34913b954afee006ddbe0c7f9e773ff3d33758360df848a8b3993a42245ebf"
+    },
+    {
+      "path": "src/meshdynamics/verified_protocol.py",
+      "bytes": 24278,
+      "sha256": "15cc3029edc6febb25a3c03a9e3f264d8b1c3e5a0a9545e159abab69354ea10d"
+    },
+    {
+      "path": "src/meshdynamics/verify.py",
+      "bytes": 27583,
+      "sha256": "4f6410b6b3c852ab5a8dbf745766df1ee7344a9cd94fee134806bcaead3c9676"
+    },
+    {
+      "path": "tests/test_engineering_geometry_broadphase.py",
+      "bytes": 5023,
+      "sha256": "f26c77e7d2a6cdc135b850dfe923b12645cf787adf630b376fdf04f86725cb46"
+    },
+    {
+      "path": "tests/test_engineering_mesh_io.py",
+      "bytes": 8307,
+      "sha256": "e9dc5c4729624ade52b4fe9cf6e946e2e6fe86d5bf06dba8b56be0cbd306527e"
+    },
+    {
+      "path": "tests/test_engineering_quality.py",
+      "bytes": 7483,
+      "sha256": "c4d9802f100c13f39e234f470d45a58c9e9e14d505ddf90accc13bb31d57c594"
+    },
+    {
+      "path": "tests/test_engineering_v08.py",
+      "bytes": 20438,
+      "sha256": "007fe6ad39ff9b394a4a9bd229833c0d24de26e765b590180c1d3580e6dc293c"
+    },
+    {
+      "path": "tests/test_fem.py",
+      "bytes": 5381,
+      "sha256": "d2d7109e6b8531546c91b37767c76a923cc2a29ccf68b89a5f9a71dc0941af94"
+    },
+    {
+      "path": "tests/test_general_mesh_research_contract.py",
+      "bytes": 24170,
+      "sha256": "a4d35bf899aac84c6938f6df6de6a540eb95e707d9b66702a4a6c27dfe5da559"
+    },
+    {
+      "path": "tests/test_nonlinear_fem.py",
+      "bytes": 8844,
+      "sha256": "6d2b263e89c4a95d3202ae8d5c5971d9011790838b692353df12766e9ab3f444"
+    },
+    {
+      "path": "tests/test_schema.py",
+      "bytes": 4297,
+      "sha256": "c8e18229e6221b6b4988af86d05b273a3a08b410e5cf03680ec31b8778d52bd0"
+    }
+  ],
+  "publication_candidate_sha256": "5244f9d445858f05ce7c9ffd7dceea7390b26df3226a89601a343143b2a49a89"
+}

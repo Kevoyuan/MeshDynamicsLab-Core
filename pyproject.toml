@@ -1,0 +1,50 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "meshdynamics"
+version = "0.8.0.dev0"
+description = "Engineering preview: adaptive exact deterministic FEM solver (v0.8), with the earlier GNN surrogate research history."
+readme = "README.md"
+requires-python = ">=3.9"
+license = {file = "LICENSE"}
+dependencies = [
+    "numpy>=1.23",
+    "scipy>=1.10",
+    "threadpoolctl>=3.0",
+]
+
+[project.optional-dependencies]
+# Dependency-light test extra used by the source-only engineering CI (no torch).
+test = [
+    "pytest>=7.0",
+    "psutil>=5.9",
+    "meshio>=5.3,<6",
+]
+guard = ["psutil>=5.9"]
+io = ["meshio>=5.3,<6"]
+# Legacy full-stack extras: the pre-existing GNN/ML commands and the locked CI job need torch.
+ml = [
+    "torch>=2.0",
+]
+viz = [
+    "streamlit>=1.30",
+    "plotly>=5.18",
+    "pandas>=2.0",
+]
+dev = [
+    "pytest>=7.0",
+    "torch>=2.0",
+]
+
+[project.scripts]
+meshdynamics = "meshdynamics.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+pythonpath = ["src"]

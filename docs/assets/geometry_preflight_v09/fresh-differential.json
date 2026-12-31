@@ -1,0 +1,323 @@
+[
+  {
+    "family": "tapered",
+    "seed": 2027010101,
+    "params": {
+      "length_m": 0.9568980689728797,
+      "peak_force_n": 5.0,
+      "euler_deg": [
+        0.22557191175193125,
+        -10.669114985578087,
+        20.938422094627413
+      ],
+      "translation_m": [
+        -0.08656803238753548,
+        -0.17391893410148299,
+        0.09417474683813276
+      ],
+      "permute_seed": 2027010101,
+      "mesh_dims": [
+        12,
+        5,
+        5
+      ]
+    },
+    "physical_input_sha256": "f77d4e5d2da55e61cffcd6cf9636349d19cf8c1897811bf15ff29e011e0eba23",
+    "dof": 1296,
+    "status": "passed"
+  },
+  {
+    "family": "tapered",
+    "seed": 2027010102,
+    "params": {
+      "length_m": 0.8290445508091183,
+      "peak_force_n": 5.0,
+      "euler_deg": [
+        -5.109284839590877,
+        5.005302394341115,
+        -17.711734191685142
+      ],
+      "translation_m": [
+        0.01667917580904149,
+        -0.04595721320116311,
+        0.13298277840094386
+      ],
+      "permute_seed": 2027010102,
+      "mesh_dims": [
+        12,
+        5,
+        5
+      ]
+    },
+    "physical_input_sha256": "1702fb3cc2117393b461b10c857d5a12b33cbe78b74767159c4867a204ebb669",
+    "dof": 1296,
+    "status": "passed"
+  },
+  {
+    "family": "tapered",
+    "seed": 2027010103,
+    "params": {
+      "length_m": 1.091927606339469,
+      "peak_force_n": 5.0,
+      "euler_deg": [
+        -23.582129783001545,
+        17.39958103628961,
+        -20.815515915735027
+      ],
+      "translation_m": [
+        -0.17348795246869556,
+        0.1275900674608072,
+        -0.09996333068211594
+      ],
+      "permute_seed": 2027010103,
+      "mesh_dims": [
+        12,
+        5,
+        5
+      ]
+    },
+    "physical_input_sha256": "ec5bd0ef154e494812d6cd708e77d2928b5ccc24873b9b610f2d4cfbcfc908aa",
+    "dof": 1296,
+    "status": "passed"
+  },
+  {
+    "family": "stepped",
+    "seed": 2027010101,
+    "params": {
+      "length_m": 0.9568980689728797,
+      "peak_force_n": 5.0,
+      "euler_deg": [
+        0.22557191175193125,
+        -10.669114985578087,
+        20.938422094627413
+      ],
+      "translation_m": [
+        -0.08656803238753548,
+        -0.17391893410148299,
+        0.09417474683813276
+      ],
+      "permute_seed": 2027010101,
+      "mesh_dims": [
+        12,
+        5,
+        5
+      ]
+    },
+    "physical_input_sha256": "338fdd89e038b598da21e422ba042fb471ffa3fdc2aaf6adf72f95edd96be6c8",
+    "dof": 960,
+    "status": "passed"
+  },
+  {
+    "family": "stepped",
+    "seed": 2027010102,
+    "params": {
+      "length_m": 0.8290445508091183,
+      "peak_force_n": 5.0,
+      "euler_deg": [
+        -5.109284839590877,
+        5.005302394341115,
+        -17.711734191685142
+      ],
+      "translation_m": [
+        0.01667917580904149,
+        -0.04595721320116311,
+        0.13298277840094386
+      ],
+      "permute_seed": 2027010102,
+      "mesh_dims": [
+        12,
+        5,
+        5
+      ]
+    },
+    "physical_input_sha256": "fab4b6d253f107f1f4743133a47a1de12ad6c0bf0875cc5cce24b5ab98664cba",
+    "dof": 960,
+    "status": "passed"
+  },
+  {
+    "family": "stepped",
+    "seed": 2027010103,
+    "params": {
+      "length_m": 1.091927606339469,
+      "peak_force_n": 5.0,
+      "euler_deg": [
+        -23.582129783001545,
+        17.39958103628961,
+        -20.815515915735027
+      ],
+      "translation_m": [
+        -0.17348795246869556,
+        0.1275900674608072,
+        -0.09996333068211594
+      ],
+      "permute_seed": 2027010103,
+      "mesh_dims": [
+        12,
+        5,
+        5
+      ]
+    },
+    "physical_input_sha256": "70f415415309f92e4e1955385969fd41f73eb4f322a996b9219062651b51a6b0",
+    "dof": 960,
+    "status": "passed"
+  },
+  {
+    "family": "warped",
+    "seed": 2027010101,
+    "params": {
+      "length_m": 0.9568980689728797,
+      "peak_force_n": 5.0,
+      "euler_deg": [
+        0.22557191175193125,
+        -10.669114985578087,
+        20.938422094627413
+      ],
+      "translation_m": [
+        -0.08656803238753548,
+        -0.17391893410148299,
+        0.09417474683813276
+      ],
+      "permute_seed": 2027010101,
+      "mesh_dims": [
+        12,
+        5,
+        5
+      ],
+      "jitter_seed": 2027010101
+    },
+    "physical_input_sha256": "f3e5b235418a37e390de6fae0bcb99950f5256d2f7ccec33920d65c39407bf10",
+    "dof": 1296,
+    "status": "passed"
+  },
+  {
+    "family": "warped",
+    "seed": 2027010102,
+    "params": {
+      "length_m": 0.8290445508091183,
+      "peak_force_n": 5.0,
+      "euler_deg": [
+        -5.109284839590877,
+        5.005302394341115,
+        -17.711734191685142
+      ],
+      "translation_m": [
+        0.01667917580904149,
+        -0.04595721320116311,
+        0.13298277840094386
+      ],
+      "permute_seed": 2027010102,
+      "mesh_dims": [
+        12,
+        5,
+        5
+      ],
+      "jitter_seed": 2027010102
+    },
+    "physical_input_sha256": "d5678485b03263de8ca6f59d6c42c865e9961bea93805a0bd70a2339d7d3b5c1",
+    "dof": 1296,
+    "status": "passed"
+  },
+  {
+    "family": "warped",
+    "seed": 2027010103,
+    "params": {
+      "length_m": 1.091927606339469,
+      "peak_force_n": 5.0,
+      "euler_deg": [
+        -23.582129783001545,
+        17.39958103628961,
+        -20.815515915735027
+      ],
+      "translation_m": [
+        -0.17348795246869556,
+        0.1275900674608072,
+        -0.09996333068211594
+      ],
+      "permute_seed": 2027010103,
+      "mesh_dims": [
+        12,
+        5,
+        5
+      ],
+      "jitter_seed": 2027010103
+    },
+    "physical_input_sha256": "d55d9a33e6a87473c73b35fe46f077756454b40385d3b72014223c5e2f562153",
+    "dof": 1296,
+    "status": "passed"
+  },
+  {
+    "family": "delaunay",
+    "seed": 2027010101,
+    "params": {
+      "length_m": 0.9568980689728797,
+      "peak_force_n": 5.0,
+      "euler_deg": [
+        0.22557191175193125,
+        -10.669114985578087,
+        20.938422094627413
+      ],
+      "translation_m": [
+        -0.08656803238753548,
+        -0.17391893410148299,
+        0.09417474683813276
+      ],
+      "permute_seed": 2027010101,
+      "h_target_m": 0.07,
+      "seed": 2027010101,
+      "lloyd_iters": 6
+    },
+    "physical_input_sha256": "b32baafbfc9d431914029aa474d739ea96abcb26a2b28dff7d4d272992853bae",
+    "dof": 612,
+    "status": "passed"
+  },
+  {
+    "family": "delaunay",
+    "seed": 2027010102,
+    "params": {
+      "length_m": 0.8290445508091183,
+      "peak_force_n": 5.0,
+      "euler_deg": [
+        -5.109284839590877,
+        5.005302394341115,
+        -17.711734191685142
+      ],
+      "translation_m": [
+        0.01667917580904149,
+        -0.04595721320116311,
+        0.13298277840094386
+      ],
+      "permute_seed": 2027010102,
+      "h_target_m": 0.07,
+      "seed": 2027010102,
+      "lloyd_iters": 6
+    },
+    "physical_input_sha256": "87eb7cf05e3a802b64e62bf9a98fcf433ce1bdfab2fcf572587450a84f1cbf82",
+    "dof": 519,
+    "status": "passed"
+  },
+  {
+    "family": "delaunay",
+    "seed": 2027010103,
+    "params": {
+      "length_m": 1.091927606339469,
+      "peak_force_n": 5.0,
+      "euler_deg": [
+        -23.582129783001545,
+        17.39958103628961,
+        -20.815515915735027
+      ],
+      "translation_m": [
+        -0.17348795246869556,
+        0.1275900674608072,
+        -0.09996333068211594
+      ],
+      "permute_seed": 2027010103,
+      "h_target_m": 0.07,
+      "seed": 2027010103,
+      "lloyd_iters": 6
+    },
+    "physical_input_sha256": "ac2a73c1977acc53e6b1ee64baa69d10c61928d702e982576199946925e3298e",
+    "dof": 693,
+    "status": "passed"
+  }
+]

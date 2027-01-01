@@ -1,0 +1,257 @@
+{
+  "schema": "meshdynamics.public_summary.phase3_hl.v1",
+  "stage": "phase3_dev_selection_and_disjoint_holdout_promoted",
+  "note": "Compares pre-Phase-3 frozen production GPU backend (frozen_gpu) against isolated FP64 candidates. cand_b_gpu_cost_refresh was frozen after dev screening and validated without retuning on 3 disjoint holdout families, then promoted into src/meshdynamics/engineering/gpu_backend.py.",
+  "machine": {
+    "platform": "Windows-11-10.0.26300-SP0",
+    "machine": "AMD64",
+    "processor": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
+    "cpu_count_logical": 20,
+    "num_threads_configured": 2,
+    "python_version": "3.12.16",
+    "numpy_version": "2.3.5",
+    "scipy_version": "1.17.0",
+    "dtype": "float64"
+  },
+  "gpu_device": {
+    "device_name": "NVIDIA GeForce RTX 4070 SUPER",
+    "cuda_runtime_version": 13050,
+    "cupy_version": "14.3.0",
+    "total_mib": 12281.5
+  },
+  "gate": {
+    "min_median_reduction": 0.05,
+    "max_case_regression": 0.1,
+    "require_100pct_cpu_ref_parity": true
+  },
+  "timing_boundaries": {
+    "internal_solver_ms": "Solver engine + route selector wall time inside isolated worker (matched across frozen_gpu and candidates).",
+    "call_wall_ex_preflight_ms": "Full GPU solve call wall excluding strict geometry preflight, including lazy CuPy import/probe, kernels, copies, and session cleanup (matched across frozen_gpu and candidates).",
+    "outer_ms_omitted_reason": "Omitted because frozen_gpu invoked solve_problem (including strict geometry preflight) while isolated candidates invoked _solve_v06_impl directly; internal_solver_ms and call_wall_ex_preflight_ms are apples-to-apples matched."
+  },
+  "profile_pre_phase3": [
+    {
+      "case": "p3_prof_50k",
+      "dof": 50400,
+      "tets": 87360,
+      "internal_solver_ms": 5496.049,
+      "preflight_ms": 5680.626,
+      "gpu_build_ms": 966.671,
+      "gpu_pcg_ms": 2427.667,
+      "gpu_assembly_ms": 701.6,
+      "gpu_rho_ms": 235.124,
+      "gpu_residual_ms": 189.726,
+      "gpu_peak_pool_mib": 304.427,
+      "krylov_iters_total": 643,
+      "coarse_refreshes": 14
+    },
+    {
+      "case": "p3_prof_100k",
+      "dof": 104652,
+      "tets": 186624,
+      "internal_solver_ms": 9984.608,
+      "preflight_ms": 13513.258,
+      "gpu_build_ms": 1604.539,
+      "gpu_pcg_ms": 3652.937,
+      "gpu_assembly_ms": 1647.942,
+      "gpu_rho_ms": 193.148,
+      "gpu_residual_ms": 255.224,
+      "gpu_peak_pool_mib": 420.261,
+      "krylov_iters_total": 743,
+      "coarse_refreshes": 14
+    }
+  ],
+  "dev_repeats_per_variant": 2,
+  "dev_cases": [
+    {
+      "case": "p3_dev_taper_50k",
+      "dof": 50400,
+      "cpu_ref_internal_ms": 20128.029,
+      "variants": {
+        "frozen_gpu": {
+          "all_passed": true,
+          "median_internal_solver_ms": 5532.469,
+          "median_call_wall_ex_preflight_ms": 5849.221,
+          "internal_reduction": 0.0,
+          "call_wall_reduction": 0.0,
+          "max_disp_rel_vs_cpu": 1.490965899435898e-16,
+          "median_krylov_iters": 643.0,
+          "median_coarse_refreshes": 14.0
+        },
+        "cand_a_fast_build_dinv": {
+          "all_passed": true,
+          "median_internal_solver_ms": 4944.17,
+          "median_call_wall_ex_preflight_ms": 5235.371,
+          "internal_reduction": 0.106336,
+          "call_wall_reduction": 0.104946,
+          "max_disp_rel_vs_cpu": 1.4985410182099528e-16,
+          "median_krylov_iters": 643.0,
+          "median_coarse_refreshes": 14.0
+        },
+        "cand_b_gpu_cost_refresh": {
+          "all_passed": true,
+          "median_internal_solver_ms": 4097.205,
+          "median_call_wall_ex_preflight_ms": 4397.278,
+          "internal_reduction": 0.259426,
+          "call_wall_reduction": 0.248228,
+          "max_disp_rel_vs_cpu": 2.6084542237567112e-14,
+          "median_krylov_iters": 632.5,
+          "median_coarse_refreshes": 5.0
+        }
+      }
+    },
+    {
+      "case": "p3_dev_warped_105k",
+      "dof": 104652,
+      "cpu_ref_internal_ms": 50789.595,
+      "variants": {
+        "frozen_gpu": {
+          "all_passed": true,
+          "median_internal_solver_ms": 10048.815,
+          "median_call_wall_ex_preflight_ms": 10375.507,
+          "internal_reduction": 0.0,
+          "call_wall_reduction": 0.0,
+          "max_disp_rel_vs_cpu": 2.0751594388317736e-16,
+          "median_krylov_iters": 743.0,
+          "median_coarse_refreshes": 14.0
+        },
+        "cand_a_fast_build_dinv": {
+          "all_passed": true,
+          "median_internal_solver_ms": 8926.184,
+          "median_call_wall_ex_preflight_ms": 9254.386,
+          "internal_reduction": 0.111718,
+          "call_wall_reduction": 0.108055,
+          "max_disp_rel_vs_cpu": 1.7859167374311628e-16,
+          "median_krylov_iters": 743.0,
+          "median_coarse_refreshes": 14.0
+        },
+        "cand_b_gpu_cost_refresh": {
+          "all_passed": true,
+          "median_internal_solver_ms": 7835.728,
+          "median_call_wall_ex_preflight_ms": 8167.965,
+          "internal_reduction": 0.220234,
+          "call_wall_reduction": 0.212765,
+          "max_disp_rel_vs_cpu": 9.325924584738802e-14,
+          "median_krylov_iters": 735.5,
+          "median_coarse_refreshes": 6.0
+        }
+      }
+    }
+  ],
+  "dev_verdicts": {
+    "cand_a_fast_build_dinv": {
+      "all_passed": true,
+      "median_internal_reduction": 0.109027,
+      "worst_internal_reduction": 0.106336,
+      "median_call_reduction": 0.1065,
+      "worst_call_reduction": 0.104946,
+      "qualified": true
+    },
+    "cand_b_gpu_cost_refresh": {
+      "all_passed": true,
+      "median_internal_reduction": 0.23983,
+      "worst_internal_reduction": 0.220234,
+      "median_call_reduction": 0.230497,
+      "worst_call_reduction": 0.212765,
+      "qualified": true
+    }
+  },
+  "selection_freeze": {
+    "chosen_candidate": "cand_b_gpu_cost_refresh",
+    "runner_sha256": "6a905323ba8c7e72b6385acab189bf01b6cc632cc3e5601f965967dfeb55d4d0"
+  },
+  "holdout_repeats_per_variant": 2,
+  "holdout_cases": [
+    {
+      "case": "p3_hold_warped_53k",
+      "dof": 56448,
+      "cpu_ref_internal_ms": 24434.894,
+      "variants": {
+        "frozen_gpu": {
+          "all_passed": true,
+          "median_internal_solver_ms": 5239.998,
+          "median_call_wall_ex_preflight_ms": 5559.907,
+          "internal_reduction": 0.0,
+          "call_wall_reduction": 0.0,
+          "max_disp_rel_vs_cpu": 1.9303598838186446e-16,
+          "median_krylov_iters": 741.0,
+          "median_coarse_refreshes": 12.0
+        },
+        "cand_b_gpu_cost_refresh": {
+          "all_passed": true,
+          "median_internal_solver_ms": 4410.449,
+          "median_call_wall_ex_preflight_ms": 4703.459,
+          "internal_reduction": 0.158311,
+          "call_wall_reduction": 0.15404,
+          "max_disp_rel_vs_cpu": 1.416015013503238e-12,
+          "median_krylov_iters": 710.5,
+          "median_coarse_refreshes": 6.0
+        }
+      }
+    },
+    {
+      "case": "p3_hold_stepped_65k",
+      "dof": 62208,
+      "cpu_ref_internal_ms": 25831.66,
+      "variants": {
+        "frozen_gpu": {
+          "all_passed": true,
+          "median_internal_solver_ms": 5488.549,
+          "median_call_wall_ex_preflight_ms": 5804.628,
+          "internal_reduction": 0.0,
+          "call_wall_reduction": 0.0,
+          "max_disp_rel_vs_cpu": 2.465898159482074e-16,
+          "median_krylov_iters": 709.0,
+          "median_coarse_refreshes": 13.0
+        },
+        "cand_b_gpu_cost_refresh": {
+          "all_passed": true,
+          "median_internal_solver_ms": 4458.625,
+          "median_call_wall_ex_preflight_ms": 4763.117,
+          "internal_reduction": 0.187649,
+          "call_wall_reduction": 0.179428,
+          "max_disp_rel_vs_cpu": 1.3269485429136148e-11,
+          "median_krylov_iters": 687.0,
+          "median_coarse_refreshes": 5.0
+        }
+      }
+    },
+    {
+      "case": "p3_hold_taper_112k",
+      "dof": 112860,
+      "cpu_ref_internal_ms": 55833.463,
+      "variants": {
+        "frozen_gpu": {
+          "all_passed": true,
+          "median_internal_solver_ms": 9181.363,
+          "median_call_wall_ex_preflight_ms": 9515.853,
+          "internal_reduction": 0.0,
+          "call_wall_reduction": 0.0,
+          "max_disp_rel_vs_cpu": 6.635054665540731e-16,
+          "median_krylov_iters": 801.0,
+          "median_coarse_refreshes": 12.0
+        },
+        "cand_b_gpu_cost_refresh": {
+          "all_passed": true,
+          "median_internal_solver_ms": 8106.382,
+          "median_call_wall_ex_preflight_ms": 8431.62,
+          "internal_reduction": 0.117083,
+          "call_wall_reduction": 0.11394,
+          "max_disp_rel_vs_cpu": 1.6150738274834132e-12,
+          "median_krylov_iters": 772.0,
+          "median_coarse_refreshes": 6.0
+        }
+      }
+    }
+  ],
+  "holdout_verdicts": {
+    "cand_b_gpu_cost_refresh": {
+      "all_passed": true,
+      "median_internal_reduction": 0.158311,
+      "worst_internal_reduction": 0.117083,
+      "median_call_reduction": 0.15404,
+      "worst_call_reduction": 0.11394,
+      "qualified": true
+    }
+  }
+}

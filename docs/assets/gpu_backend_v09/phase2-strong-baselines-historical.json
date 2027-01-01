@@ -1,0 +1,402 @@
+{
+  "schema": "meshdynamics.public_summary.phase2_strong_baselines.v1",
+  "stage": "historical_pre_phase3_spectral_resident",
+  "note": "Historical bounded Phase 2 paired cold-subprocess run measured prior to Phase 3 cand_b_gpu_cost_refresh promotion. Synthetic neo-Hookean coupons only; not a commercial FEM benchmark or industrial certification.",
+  "machine": {
+    "platform": "Windows-11-10.0.26300-SP0",
+    "machine": "AMD64",
+    "processor": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
+    "cpu_count_logical": 20,
+    "num_threads_configured": 2,
+    "python_version": "3.12.16",
+    "numpy_version": "2.3.5",
+    "scipy_version": "1.17.0",
+    "dtype": "float64"
+  },
+  "cuda_probe": {
+    "device_name": "NVIDIA GeForce RTX 4070 SUPER",
+    "cuda_runtime_version": 13050,
+    "cupy_version": "14.3.0",
+    "total_mib": 12281.5
+  },
+  "optional_baselines": {
+    "v06_external_pyamg_sa_gmres": {
+      "available": true,
+      "version": "5.2.1"
+    },
+    "petsc_hypre": {
+      "available": false,
+      "status": "NOT_RUN",
+      "reason": "petsc4py_not_installed"
+    }
+  },
+  "settings": {
+    "abs_tol_n": 1e-08,
+    "rel_tol": 1e-08,
+    "force_norm_floor_n": 1e-06,
+    "max_iter": 30,
+    "max_cutbacks": 4,
+    "min_j_accept": 0.0001,
+    "armijo_c1": 0.0001,
+    "max_line_search": 15,
+    "timeout_s": 90.0,
+    "timeout_penalty_s": 120.0,
+    "memory_cap_mb": 3584.0,
+    "num_threads": 2
+  },
+  "repeats": 2,
+  "timing_boundaries": {
+    "internal_solver_ms": "output.total_wall_ms inside worker (solver engine + selector only; excludes strict geometry preflight, lazy CuPy import/CUDA probe, and session cleanup).",
+    "call_wall_ex_preflight_ms": "Not separately recorded in this historical run; recorded on all subsequent runs of scripts/benchmark_gpu_strong_baselines.py.",
+    "outer_ms": "Complete cold subprocess wall time including Python startup, imports, NPZ I/O, solve, and (for Core CPU/GPU via solve_problem) strict geometry preflight; excludes parent-process independent verification.",
+    "verify_ms": "Parent-process independent fresh-NumPy checker across all 13 equilibrium states."
+  },
+  "cases": [
+    {
+      "case": "tapered-med",
+      "family": "tapered",
+      "tier": "medium",
+      "input_sha256": "ae3af4fba3ed63d04dbb13c1bf099994f6bab083f8ef54a1129e2c7c1c5fab80",
+      "dof": 2940,
+      "nodes": 1029,
+      "tets": 4320,
+      "reference_method_used": "classical_newton_csc_colamd_quad",
+      "methods": {
+        "classical_newton_csc_colamd_quad": {
+          "passed": 2,
+          "expected": 2,
+          "complete": true,
+          "timed_out_count": 0,
+          "median_internal_solver_ms": 1349.673,
+          "min_internal_solver_ms": 1346.109,
+          "max_internal_solver_ms": 1353.238,
+          "median_outer_ms": 1887.583,
+          "median_verify_ms": 83.58,
+          "max_disp_rel_vs_ref": 0.0
+        },
+        "v06_external_pyamg_sa_gmres": {
+          "passed": 2,
+          "expected": 2,
+          "complete": true,
+          "timed_out_count": 0,
+          "median_internal_solver_ms": 879.871,
+          "min_internal_solver_ms": 879.028,
+          "max_internal_solver_ms": 880.715,
+          "median_outer_ms": 1467.718,
+          "median_verify_ms": 82.974,
+          "max_disp_rel_vs_ref": 1.1334996737835303e-10
+        },
+        "core_cpu_v08_p1_injected": {
+          "passed": 2,
+          "expected": 2,
+          "complete": true,
+          "timed_out_count": 0,
+          "median_internal_solver_ms": 486.387,
+          "min_internal_solver_ms": 485.325,
+          "max_internal_solver_ms": 487.449,
+          "median_outer_ms": 1260.589,
+          "median_verify_ms": 82.802,
+          "max_disp_rel_vs_ref": 3.611614778327027e-10
+        },
+        "core_gpu_spectral_resident": {
+          "passed": 2,
+          "expected": 2,
+          "complete": true,
+          "timed_out_count": 0,
+          "median_internal_solver_ms": 3386.869,
+          "min_internal_solver_ms": 1996.874,
+          "max_internal_solver_ms": 4776.865,
+          "median_outer_ms": 4818.238,
+          "median_verify_ms": 83.64,
+          "max_disp_rel_vs_ref": 6.84728984070771e-11
+        },
+        "petsc_hypre": {
+          "status": "NOT_RUN",
+          "reason": "petsc4py_not_installed"
+        }
+      },
+      "ratios": {
+        "gpu_vs_pyamg_internal": 0.2598,
+        "gpu_vs_pyamg_outer": 0.3046,
+        "gpu_vs_core_cpu_internal": 0.1436,
+        "gpu_vs_core_cpu_outer": 0.2616
+      }
+    },
+    {
+      "case": "stepped-med",
+      "family": "stepped",
+      "tier": "medium",
+      "input_sha256": "abe133dc07f2a34caf35c7478d2114a5305b752c1cfe17c0338fdf97efa01a06",
+      "dof": 3114,
+      "nodes": 1102,
+      "tets": 4626,
+      "reference_method_used": "classical_newton_csc_colamd_quad",
+      "methods": {
+        "classical_newton_csc_colamd_quad": {
+          "passed": 2,
+          "expected": 2,
+          "complete": true,
+          "timed_out_count": 0,
+          "median_internal_solver_ms": 1038.261,
+          "min_internal_solver_ms": 1032.879,
+          "max_internal_solver_ms": 1043.643,
+          "median_outer_ms": 1569.004,
+          "median_verify_ms": 88.982,
+          "max_disp_rel_vs_ref": 0.0
+        },
+        "v06_external_pyamg_sa_gmres": {
+          "passed": 2,
+          "expected": 2,
+          "complete": true,
+          "timed_out_count": 0,
+          "median_internal_solver_ms": 877.958,
+          "min_internal_solver_ms": 865.543,
+          "max_internal_solver_ms": 890.373,
+          "median_outer_ms": 1465.549,
+          "median_verify_ms": 90.604,
+          "max_disp_rel_vs_ref": 1.053945601822693e-10
+        },
+        "core_cpu_v08_p1_injected": {
+          "passed": 2,
+          "expected": 2,
+          "complete": true,
+          "timed_out_count": 0,
+          "median_internal_solver_ms": 446.05,
+          "min_internal_solver_ms": 440.961,
+          "max_internal_solver_ms": 451.14,
+          "median_outer_ms": 1216.195,
+          "median_verify_ms": 89.38,
+          "max_disp_rel_vs_ref": 3.2326960851535967e-10
+        },
+        "core_gpu_spectral_resident": {
+          "passed": 2,
+          "expected": 2,
+          "complete": true,
+          "timed_out_count": 0,
+          "median_internal_solver_ms": 1474.411,
+          "min_internal_solver_ms": 1467.926,
+          "max_internal_solver_ms": 1480.896,
+          "median_outer_ms": 2614.168,
+          "median_verify_ms": 94.05,
+          "max_disp_rel_vs_ref": 1.1556949965039603e-10
+        },
+        "petsc_hypre": {
+          "status": "NOT_RUN",
+          "reason": "petsc4py_not_installed"
+        }
+      },
+      "ratios": {
+        "gpu_vs_pyamg_internal": 0.5955,
+        "gpu_vs_pyamg_outer": 0.5606,
+        "gpu_vs_core_cpu_internal": 0.3025,
+        "gpu_vs_core_cpu_outer": 0.4652
+      }
+    },
+    {
+      "case": "delaunay-med",
+      "family": "delaunay",
+      "tier": "medium",
+      "input_sha256": "e8745d70f72272fe0ad20ccdac7f2e40a6446a47346683d41912967ea871d65f",
+      "dof": 2031,
+      "nodes": 707,
+      "tets": 2956,
+      "reference_method_used": "classical_newton_csc_colamd_quad",
+      "methods": {
+        "classical_newton_csc_colamd_quad": {
+          "passed": 2,
+          "expected": 2,
+          "complete": true,
+          "timed_out_count": 0,
+          "median_internal_solver_ms": 672.722,
+          "min_internal_solver_ms": 665.13,
+          "max_internal_solver_ms": 680.314,
+          "median_outer_ms": 1202.653,
+          "median_verify_ms": 60.371,
+          "max_disp_rel_vs_ref": 0.0
+        },
+        "v06_external_pyamg_sa_gmres": {
+          "passed": 2,
+          "expected": 2,
+          "complete": true,
+          "timed_out_count": 0,
+          "median_internal_solver_ms": 588.755,
+          "min_internal_solver_ms": 584.467,
+          "max_internal_solver_ms": 593.043,
+          "median_outer_ms": 1180.934,
+          "median_verify_ms": 60.098,
+          "max_disp_rel_vs_ref": 1.9125580901752033e-10
+        },
+        "core_cpu_v08_p1_injected": {
+          "passed": 2,
+          "expected": 2,
+          "complete": true,
+          "timed_out_count": 0,
+          "median_internal_solver_ms": 236.082,
+          "min_internal_solver_ms": 235.733,
+          "max_internal_solver_ms": 236.432,
+          "median_outer_ms": 910.423,
+          "median_verify_ms": 59.809,
+          "max_disp_rel_vs_ref": 5.490516902605225e-10
+        },
+        "core_gpu_spectral_resident": {
+          "passed": 2,
+          "expected": 2,
+          "complete": true,
+          "timed_out_count": 0,
+          "median_internal_solver_ms": 1779.243,
+          "min_internal_solver_ms": 1777.387,
+          "max_internal_solver_ms": 1781.099,
+          "median_outer_ms": 2827.428,
+          "median_verify_ms": 59.926,
+          "max_disp_rel_vs_ref": 1.9125619461200533e-10
+        },
+        "petsc_hypre": {
+          "status": "NOT_RUN",
+          "reason": "petsc4py_not_installed"
+        }
+      },
+      "ratios": {
+        "gpu_vs_pyamg_internal": 0.3309,
+        "gpu_vs_pyamg_outer": 0.4177,
+        "gpu_vs_core_cpu_internal": 0.1327,
+        "gpu_vs_core_cpu_outer": 0.322
+      }
+    },
+    {
+      "case": "tapered-28k",
+      "family": "tapered",
+      "tier": "large_28k",
+      "input_sha256": "d60c40b937a2b2d34830881e9a11aee146b9834312ec92b260af492270833cb9",
+      "dof": 28080,
+      "nodes": 9516,
+      "tets": 47520,
+      "reference_method_used": "v06_external_pyamg_sa_gmres",
+      "methods": {
+        "classical_newton_csc_colamd_quad": {
+          "passed": 0,
+          "expected": 2,
+          "complete": false,
+          "timed_out_count": 2,
+          "failures": [
+            "hard_subprocess_timeout_after_90.0s",
+            "hard_subprocess_timeout_after_90.0s"
+          ]
+        },
+        "v06_external_pyamg_sa_gmres": {
+          "passed": 2,
+          "expected": 2,
+          "complete": true,
+          "timed_out_count": 0,
+          "median_internal_solver_ms": 11588.628,
+          "min_internal_solver_ms": 11516.624,
+          "max_internal_solver_ms": 11660.632,
+          "median_outer_ms": 12320.007,
+          "median_verify_ms": 984.668,
+          "max_disp_rel_vs_ref": 2.170583234131036e-13
+        },
+        "core_cpu_v08_p1_injected": {
+          "passed": 2,
+          "expected": 2,
+          "complete": true,
+          "timed_out_count": 0,
+          "median_internal_solver_ms": 10028.688,
+          "min_internal_solver_ms": 9997.625,
+          "max_internal_solver_ms": 10059.751,
+          "median_outer_ms": 13498.599,
+          "median_verify_ms": 979.93,
+          "max_disp_rel_vs_ref": 3.3027138374138764e-11
+        },
+        "core_gpu_spectral_resident": {
+          "passed": 2,
+          "expected": 2,
+          "complete": true,
+          "timed_out_count": 0,
+          "median_internal_solver_ms": 3517.454,
+          "min_internal_solver_ms": 3457.921,
+          "max_internal_solver_ms": 3576.986,
+          "median_outer_ms": 7396.7,
+          "median_verify_ms": 970.709,
+          "max_disp_rel_vs_ref": 3.3026988018341264e-11
+        },
+        "petsc_hypre": {
+          "status": "NOT_RUN",
+          "reason": "petsc4py_not_installed"
+        }
+      },
+      "ratios": {
+        "gpu_vs_pyamg_internal": 3.2946,
+        "gpu_vs_pyamg_outer": 1.6656,
+        "gpu_vs_core_cpu_internal": 2.8511,
+        "gpu_vs_core_cpu_outer": 1.8249
+      }
+    },
+    {
+      "case": "warped-26k",
+      "family": "warped",
+      "tier": "large_26k",
+      "input_sha256": "a9277a2e3a5f3db301d6c4812791b34dbf2e973811b535f42c1884bb3beded24",
+      "dof": 26208,
+      "nodes": 8892,
+      "tets": 44352,
+      "reference_method_used": "v06_external_pyamg_sa_gmres",
+      "methods": {
+        "classical_newton_csc_colamd_quad": {
+          "passed": 0,
+          "expected": 2,
+          "complete": false,
+          "timed_out_count": 2,
+          "failures": [
+            "solver_exceeded_timeout:100288.2ms",
+            "solver_exceeded_timeout:98666.1ms"
+          ]
+        },
+        "v06_external_pyamg_sa_gmres": {
+          "passed": 2,
+          "expected": 2,
+          "complete": true,
+          "timed_out_count": 0,
+          "median_internal_solver_ms": 11145.732,
+          "min_internal_solver_ms": 11080.133,
+          "max_internal_solver_ms": 11211.331,
+          "median_outer_ms": 11871.16,
+          "median_verify_ms": 937.203,
+          "max_disp_rel_vs_ref": 2.8129905407500667e-14
+        },
+        "core_cpu_v08_p1_injected": {
+          "passed": 2,
+          "expected": 2,
+          "complete": true,
+          "timed_out_count": 0,
+          "median_internal_solver_ms": 9430.563,
+          "min_internal_solver_ms": 9428.863,
+          "max_internal_solver_ms": 9432.262,
+          "median_outer_ms": 12954.308,
+          "median_verify_ms": 930.695,
+          "max_disp_rel_vs_ref": 2.0407560693513375e-12
+        },
+        "core_gpu_spectral_resident": {
+          "passed": 2,
+          "expected": 2,
+          "complete": true,
+          "timed_out_count": 0,
+          "median_internal_solver_ms": 3702.29,
+          "min_internal_solver_ms": 3690.042,
+          "max_internal_solver_ms": 3714.538,
+          "median_outer_ms": 7573.448,
+          "median_verify_ms": 921.297,
+          "max_disp_rel_vs_ref": 2.040803808513533e-12
+        },
+        "petsc_hypre": {
+          "status": "NOT_RUN",
+          "reason": "petsc4py_not_installed"
+        }
+      },
+      "ratios": {
+        "gpu_vs_pyamg_internal": 3.0105,
+        "gpu_vs_pyamg_outer": 1.5675,
+        "gpu_vs_core_cpu_internal": 2.5472,
+        "gpu_vs_core_cpu_outer": 1.7105
+      }
+    }
+  ]
+}

@@ -22,7 +22,7 @@ Open result.vtu in ParaView. Use Warp By Vector with displacement_m and factor 1
 
 On twelve synthetic meshes across four topology families: **108/108 verified solves, 3.30× median speedup vs conventional FEM consistent-tangent Newton, 2.10× vs tuned PyAMG 5.2.1** (10/12 faster; two large cases slightly slower). Maximum relative Core displacement difference 1.71e-9. All 13 equilibrium states were checked against the same-input verified Newton reference; unchanged numerical tolerances. This is solver-only timing, not a commercial solver benchmark or an industrial certification. [Protocol, locked mesh inputs, raw runs and replay instructions](docs/PUBLIC_MULTIMESH_BENCHMARK.md).
 
-A separate [GPU FP64 feasibility experiment](docs/GPU_FEASIBILITY.md) used the exact 50,901-DOF synthetic tangent on an RTX 4070 SUPER (13.5–13.9× resident sparse action, 3.23× block-Jacobi linear CG including transfers, 18/18 validated linear runs across 3 cases). **Not a full nonlinear or multilevel GPU solver claim**; the released runtime remains CPU.
+A separate [GPU FP64 feasibility experiment](docs/GPU_FEASIBILITY.md) initially probed linear operators on an RTX 4070 SUPER. An optional lazy FP64 CUDA backend (`--backend auto|cuda`, default remains `cpu` with zero CuPy import) is now integrated for the multilevel nonlinear path via explicit per-solve injection seams; see [CUDA FP64 backend guide, routing policy, measured evidence and limits](docs/GPU_BACKEND.md). Prior 13.7× GPU speedups at ~508k DOFs compare against MeshDynamicsLab Core CPU on synthetic coupons (not a commercial FEM benchmark), and the 1M-DOF Core CPU reference timed out at 2,460 s.
 
 ## Measured engineering performance
 

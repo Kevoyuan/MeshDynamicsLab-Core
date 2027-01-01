@@ -116,10 +116,16 @@ class _Ctx:
         cfg: Dict[str, Any],
         *,
         diag_inverse: Optional[Callable[..., np.ndarray]] = None,
+        spectral_radius: Optional[Callable[..., Tuple[float, np.ndarray]]] = None,
+        pcg_solver: Optional[Callable[..., Any]] = None,
+        fgmres_solver: Optional[Callable[..., Any]] = None,
     ) -> None:
-        # Optional per-solve injection point (v0.8 engineering preview). None keeps the frozen
-        # behaviour: the call site resolves smoothers.fast_block_jacobi_inv at call time.
+        # Optional per-solve injection points (v0.8 engineering preview / GPU backend).
+        # None keeps the frozen CPU behaviour at every call site without global mutation.
         self.diag_inverse = diag_inverse
+        self.spectral_radius = spectral_radius
+        self.pcg_solver = pcg_solver
+        self.fgmres_solver = fgmres_solver
         self.cache = cache
         self.mu = mu
         self.lam = lam
@@ -418,7 +424,10 @@ class _MultilevelLinear:
             except Exception:
                 pass
         n_it = int(cfg["rho_iters_cold"]) if (need_p or self.v_rho is None) else int(cfg["rho_iters_warm"])
-        rho, v = S.estimate_spectral_radius(matvec, inv_blks, n_iters=n_it, v0=self.v_rho)
+        spectral_fn = getattr(ctx, "spectral_radius", None)
+        rho, v = (
+            S.estimate_spectral_radius if spectral_fn is None else spectral_fn
+        )(matvec, inv_blks, n_iters=n_it, v0=self.v_rho)
         self.v_rho = v
         rho_safe = float(cfg["rho_safety"]) * max(rho, 1.0e-12)
         ctx.timers["matvec_ms"] += (time.perf_counter() - t0) * 1000.0
@@ -454,9 +463,16 @@ class _MultilevelLinear:
         if cfg["krylov"] == "fgmres":
             is_spd_candidate = False
 
+        pcg_fn = getattr(ctx, "pcg_solver", None)
+        if pcg_fn is None:
+            pcg_fn = safeguarded_pcg
+        fgmres_fn = getattr(ctx, "fgmres_solver", None)
+        if fgmres_fn is None:
+            fgmres_fn = right_fgmres
+
         def _run() -> Any:
             if is_spd_candidate:
-                res = safeguarded_pcg(
+                res = pcg_fn(
                     matvec, precond, rhs, rtol=eta, atol=1.0e-12 * bnorm, maxiter=int(cfg["max_krylov"])
                 )
                 ctx.counters["pcg_iters"] += int(res.iters)
@@ -467,7 +483,7 @@ class _MultilevelLinear:
                 x0 = res.x if np.all(np.isfinite(res.x)) else None
             else:
                 x0 = None
-            res2 = right_fgmres(
+            res2 = fgmres_fn(
                 matvec, precond, rhs, rtol=eta, atol=1.0e-12 * bnorm,
                 restart=50, maxiter=8, x0=x0,
             )
@@ -477,7 +493,7 @@ class _MultilevelLinear:
             big = min(int(rhs.shape[0]), 250)
             if big > 50:
                 x0b = res2.x if np.all(np.isfinite(res2.x)) else None
-                res3 = right_fgmres(
+                res3 = fgmres_fn(
                     matvec, precond, rhs, rtol=eta, atol=1.0e-12 * bnorm,
                     restart=big, maxiter=4, x0=x0b,
                 )
@@ -658,6 +674,9 @@ def _solve_v06_impl(
     config: Optional[Dict[str, Any]] = None,
     cache_factory: Optional[Callable[[ExplicitMeshProblem], Any]] = None,
     diag_inverse: Optional[Callable[..., np.ndarray]] = None,
+    spectral_radius: Optional[Callable[..., Tuple[float, np.ndarray]]] = None,
+    pcg_solver: Optional[Callable[..., Any]] = None,
+    fgmres_solver: Optional[Callable[..., Any]] = None,
 ) -> SolverOutput:
     t_total = time.perf_counter()
     cfg = dict(DEFAULT_CONFIG)
@@ -684,7 +703,18 @@ def _solve_v06_impl(
     u_out = np.zeros((n_states, cache.n_nodes, 3), dtype=np.float64)
     react_out = np.zeros((n_states, cache.n_nodes, 3), dtype=np.float64)
 
-    ctx = _Ctx(cache, problem, mu, lam, settings, cfg, diag_inverse=diag_inverse)
+    ctx = _Ctx(
+        cache,
+        problem,
+        mu,
+        lam,
+        settings,
+        cfg,
+        diag_inverse=diag_inverse,
+        spectral_radius=spectral_radius,
+        pcg_solver=pcg_solver,
+        fgmres_solver=fgmres_solver,
+    )
     sel = select_regime(cache, cfg, settings)
     if not cfg["regime_selector"]:
         sel["regime"] = "multilevel"

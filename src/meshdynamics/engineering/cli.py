@@ -28,10 +28,13 @@ from ..general_mesh_research.contract import (
     sha256_file,
 )
 from .api import (
+    BACKEND_CHOICES,
+    DEFAULT_BACKEND,
     DEFAULT_METHOD,
     PREVIEW_NOTE,
     SOLVER_METHODS,
     SOLUTION_SCHEMA,
+    CudaBackendError,
     load_problem,
     settings_with_limits,
     solution_summary,
@@ -200,9 +203,19 @@ def _cmd_solve(args: argparse.Namespace) -> int:
     except ValueError as exc:
         return _fail(f"invalid_limits:{exc}")
 
+    backend = getattr(args, "backend", DEFAULT_BACKEND)
     try:
         with _thread_limits(settings.num_threads):
-            output = solve_problem(problem, settings, method=args.method)
+            if backend == DEFAULT_BACKEND:
+                output = solve_problem(problem, settings, method=args.method)
+            else:
+                output = solve_problem(problem, settings, method=args.method, backend=backend)
+    except CudaBackendError as exc:
+        return _fail(
+            f"cuda_backend_error:{type(exc).__name__}:{exc}",
+            method=args.method,
+            backend=backend,
+        )
     except Exception as exc:  # noqa: BLE001
         return _fail(f"solve_raised:{type(exc).__name__}:{exc}", method=args.method)
 
@@ -365,6 +378,12 @@ def _add_fem_commands(fem_sub: Any) -> None:
     p_so.add_argument("--problem", required=True, help="Input explicit mesh problem NPZ.")
     p_so.add_argument("--out-dir", required=True, help="Output directory (solution.npz + verification.json).")
     p_so.add_argument("--method", default=DEFAULT_METHOD, choices=list(SOLVER_METHODS))
+    p_so.add_argument(
+        "--backend",
+        default=DEFAULT_BACKEND,
+        choices=list(BACKEND_CHOICES),
+        help="Execution backend: cpu (default), cuda (explicit FP64 GPU), or auto (conservative).",
+    )
     p_so.add_argument("--timeout-s", type=float, default=None, help="Solver soft wall-time budget; not a hard process watchdog.")
     p_so.add_argument("--memory-cap-mb", type=float, default=None, help="Solver routing memory budget; not a hard RSS cap.")
     p_so.add_argument("--threads", type=int, default=None)

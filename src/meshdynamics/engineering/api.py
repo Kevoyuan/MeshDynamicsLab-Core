@@ -26,6 +26,23 @@ from ..general_mesh_research.contract import (
     sha256_file,
     validate_explicit_mesh_problem,
 )
+from .gpu_backend import (
+    AUTO_FALLBACK_EXCEPTIONS,
+    BACKEND_CHOICES,
+    DEFAULT_BACKEND,
+    CudaBackendError,
+    CudaDeviceRuntimeError,
+    CudaFakeExecutionError,
+    CudaNumericalError,
+    CudaOutOfMemoryError,
+    CudaProbeResult,
+    CudaRuntimeError,
+    CudaTimeoutError,
+    CudaUnavailableError,
+    probe_cuda_availability,
+    solve_with_backend,
+    validate_backend_name,
+)
 
 DEFAULT_METHOD = "adaptive_p1_injected"
 SOLVER_METHODS = ("adaptive_p1_injected", "adaptive_p0", "v05_direct", "v06_multilevel")
@@ -164,16 +181,36 @@ def solve_problem(
     settings: Optional[SolverSettings] = None,
     *,
     method: str = DEFAULT_METHOD,
+    backend: str = DEFAULT_BACKEND,
 ) -> SolverOutput:
-    """Solve one explicit mesh problem with the selected entry point."""
+    """Solve one explicit mesh problem with the selected entry point and backend.
+
+    ``backend`` defaults to ``"cpu"`` (untouched CPU path, zero CuPy import).
+    """
     cfg = _validate_settings(settings if settings is not None else SolverSettings())
+    backend = validate_backend_name(backend)
     entry = solver_entry(method)
     start = time.perf_counter()
     cached = _strict_preflight(problem)
     preflight_ms = (time.perf_counter() - start) * 1000
-    out = entry(problem, cfg)
-    out.extra_meta = dict(out.extra_meta or {}, geometry_preflight_ms=preflight_ms,
-                          geometry_preflight_cache_hit=cached, requested_method=method)
+
+    def _cpu_runner(prob: ExplicitMeshProblem, run_cfg: SolverSettings, req_method: str) -> SolverOutput:
+        fn = entry if req_method == method else solver_entry(req_method)
+        return fn(prob, run_cfg)
+
+    out = solve_with_backend(
+        problem,
+        cfg,
+        method=method,
+        backend=backend,
+        cpu_runner=_cpu_runner,
+    )
+    out.extra_meta = dict(
+        out.extra_meta or {},
+        geometry_preflight_ms=preflight_ms,
+        geometry_preflight_cache_hit=cached,
+        requested_method=method,
+    )
     if method == "adaptive_p0":
         extra = out.extra_meta
         extra["initial_route"] = extra.get("delegated_route")
@@ -297,6 +334,21 @@ def solution_summary(
             "p1_kernel_calls": extra.get("p1_kernel_calls", {}),
             "geometry_preflight_ms": extra.get("geometry_preflight_ms"),
             "geometry_preflight_cache_hit": extra.get("geometry_preflight_cache_hit"),
+        },
+        "backend": {
+            "requested_backend": extra.get("requested_backend", DEFAULT_BACKEND),
+            "active_backend": extra.get("active_backend", DEFAULT_BACKEND),
+            "attempted_backends": extra.get("attempted_backends", [DEFAULT_BACKEND]),
+            "route_reason": extra.get("backend_route_reason"),
+            "fallback_occurred": bool(extra.get("gpu_fallback_occurred", False)),
+            "fallback_reason": extra.get("gpu_fallback_reason"),
+            "fallback_policy": extra.get("gpu_fallback_policy"),
+            "cuda_probe": extra.get("cuda_probe"),
+            "backend_probe_ms": extra.get("backend_probe_ms"),
+            "backend_call_wall_ms": extra.get("backend_call_wall_ms"),
+            "gpu_attempt_wall_ms": extra.get("gpu_attempt_wall_ms"),
+            "gpu_remaining_budget_s": extra.get("gpu_remaining_budget_s"),
+            "gpu_telemetry": extra.get("gpu_telemetry"),
         },
         "independent_check": check.to_dict(),
     }

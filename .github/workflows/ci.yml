@@ -43,7 +43,7 @@ jobs:
           python -m pip install ruff==0.17.8
           python -m ruff check --select E9,F63,F7,F82 src/meshdynamics/engineering src/meshdynamics/adaptive_solver_research/p1_injected.py src/meshdynamics/multilevel_research/mechanisms.py tests/test_engineering_quality.py tests/test_engineering_mesh_io.py tests/test_engineering_geometry_broadphase.py src/meshdynamics/general_mesh_research/contract.py
       - name: Source-only engineering and numerical tests
-        run: python -m pytest -o addopts="" -q tests/test_engineering_v08.py tests/test_engineering_quality.py tests/test_engineering_mesh_io.py tests/test_engineering_geometry_broadphase.py tests/test_general_mesh_research_contract.py tests/test_fem.py tests/test_nonlinear_fem.py tests/test_schema.py tests/test_multimesh_benchmark.py tests/test_sparse_operator_probe.py
+        run: python -m pytest -o addopts="" -q tests/test_engineering_v08.py tests/test_engineering_quality.py tests/test_engineering_mesh_io.py tests/test_engineering_geometry_broadphase.py tests/test_engineering_gpu_backend.py tests/test_gpu_strong_baselines.py tests/test_general_mesh_research_contract.py tests/test_fem.py tests/test_nonlinear_fem.py tests/test_schema.py tests/test_multimesh_benchmark.py tests/test_sparse_operator_probe.py
       - name: Installed CLI outside the checkout
         shell: python
         run: |

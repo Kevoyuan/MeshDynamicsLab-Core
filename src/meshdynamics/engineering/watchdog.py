@@ -55,8 +55,12 @@ def guarded_solve(args, fail, emit):
         cmd = [sys.executable, "-m", "meshdynamics.engineering.cli", "solve",
                "--problem", str(Path(args.problem).resolve()), "--out-dir", str(stage_out),
                "--method", args.method]
-        for flag, value in (("--timeout-s", args.timeout_s), ("--memory-cap-mb", args.memory_cap_mb),
-                            ("--threads", args.threads)):
+        for flag, value in (
+            ("--backend", getattr(args, "backend", None)),
+            ("--timeout-s", args.timeout_s),
+            ("--memory-cap-mb", args.memory_cap_mb),
+            ("--threads", args.threads),
+        ):
             if value is not None:
                 cmd.extend([flag, str(value)])
         started = time.monotonic()

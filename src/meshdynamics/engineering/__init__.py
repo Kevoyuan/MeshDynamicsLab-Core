@@ -9,9 +9,18 @@ independent fresh-NumPy checker. Neither performs any certification.
 """
 
 from .api import (
+    BACKEND_CHOICES,
+    DEFAULT_BACKEND,
     DEFAULT_METHOD,
     SOLVER_METHODS,
+    CudaBackendError,
+    CudaOutOfMemoryError,
+    CudaProbeResult,
+    CudaRuntimeError,
+    CudaTimeoutError,
+    CudaUnavailableError,
     load_problem,
+    probe_cuda_availability,
     solution_summary,
     solve_problem,
     verify_solution,
@@ -19,9 +28,18 @@ from .api import (
 )
 
 __all__ = [
+    "BACKEND_CHOICES",
+    "DEFAULT_BACKEND",
     "DEFAULT_METHOD",
     "SOLVER_METHODS",
+    "CudaBackendError",
+    "CudaOutOfMemoryError",
+    "CudaProbeResult",
+    "CudaRuntimeError",
+    "CudaTimeoutError",
+    "CudaUnavailableError",
     "load_problem",
+    "probe_cuda_availability",
     "solution_summary",
     "solve_problem",
     "verify_solution",

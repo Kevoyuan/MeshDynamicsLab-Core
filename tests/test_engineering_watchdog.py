@@ -38,26 +38,34 @@ class _FakeProc:
     def __init__(
         self,
         pid: int,
-        create_time: float,
+        create_time: float | None,
         rss_bytes: int,
         *,
         children: list | None = None,
         ignore_terminate: bool = False,
+        ignore_kill: bool = False,
         rss_exc: Exception | None = None,
+        children_exc: Exception | None = None,
+        create_time_exc: Exception | None = None,
     ) -> None:
         self.pid = pid
         self._ct = create_time
         self._rss = rss_bytes
         self._children = list(children or [])
         self._ignore_terminate = ignore_terminate
+        self._ignore_kill = ignore_kill
         self._rss_exc = rss_exc
+        self._children_exc = children_exc
+        self._create_time_exc = create_time_exc
         self.alive = True
         self.terminated = False
         self.killed = False
 
-    def create_time(self) -> float:
+    def create_time(self):
         if not self.alive:
             raise _FakeNoSuchProcess(self.pid)
+        if self._create_time_exc is not None:
+            raise self._create_time_exc
         return self._ct
 
     def is_running(self) -> bool:
@@ -66,6 +74,8 @@ class _FakeProc:
     def children(self, recursive: bool = True):
         if not self.alive:
             raise _FakeNoSuchProcess(self.pid)
+        if self._children_exc is not None:
+            raise self._children_exc
         out = []
         for c in self._children:
             if c.alive:
@@ -92,7 +102,8 @@ class _FakeProc:
         if not self.alive:
             raise _FakeNoSuchProcess(self.pid)
         self.killed = True
-        self.alive = False
+        if not self._ignore_kill:
+            self.alive = False
 
 
 def _fake_psutil(proc_map: dict[int, _FakeProc]):
@@ -124,6 +135,11 @@ class _FakePopen:
 
     def poll(self):
         return None if self._root.alive else 0
+
+    def terminate(self):
+        self._root.terminated = True
+        if not self._root._ignore_terminate:
+            self._root.alive = False
 
     def kill(self):
         self._root.alive = False
@@ -181,9 +197,11 @@ def test_mocked_tree_termination_kills_stubborn_descendants_and_never_touches_re
     tracker.refresh()
     assert set(tracker.known.keys()) == {100, 200, 300}
 
-    # Simulate PID 200 exiting and being reused by an unrelated process with a different create_time.
+    # Simulate PID 200 exiting and being reused by an unrelated process with a different create_time,
+    # even while tracker.known[200] still holds a stale cached Process handle!
     reused_unrelated = _FakeProc(200, 999.9, 10 * mib)
-    tracker.known[200] = (reused_unrelated, 100.1)
+    proc_map = {100: launcher, 200: reused_unrelated, 300: stubborn_grandchild, 999: unrelated}
+    tracker.psutil = _fake_psutil(proc_map)
 
     survivors = tracker.terminate_tree(_FakePopen(launcher))
     assert survivors == 0
@@ -192,6 +210,103 @@ def test_mocked_tree_termination_kills_stubborn_descendants_and_never_touches_re
     # Neither the unrelated process nor the reused PID with different create_time may be touched.
     assert unrelated.alive and not unrelated.terminated and not unrelated.killed
     assert reused_unrelated.alive and not reused_unrelated.terminated and not reused_unrelated.killed
+
+
+def test_mocked_access_denied_on_children_fails_closed_without_omitting_descendants():
+    mib = 1024**2
+    launcher = _FakeProc(100, 100.0, 6 * mib, children_exc=_FakeAccessDenied(100))
+    ps = _fake_psutil({100: launcher})
+
+    tracker = wd._ProcessTreeTracker(100, ps)
+    live, disc_err = tracker.refresh()
+    assert disc_err is True
+    assert len(live) == 1
+
+    rss_mib, measured, had_err = tracker.sample_tree_rss_mib()
+    assert rss_mib is None
+    assert measured == 0
+    assert had_err is True
+
+
+def test_mocked_unknown_create_time_never_signals_unverified_descendant_and_keeps_root_cleanup():
+    mib = 1024**2
+    unverified_child = _FakeProc(200, None, 150 * mib)
+    denied_child = _FakeProc(201, 100.2, 80 * mib, create_time_exc=_FakeAccessDenied(201))
+    launcher = _FakeProc(100, 100.0, 6 * mib, children=[unverified_child, denied_child])
+    ps = _fake_psutil({100: launcher, 200: unverified_child, 201: denied_child})
+
+    tracker = wd._ProcessTreeTracker(100, ps)
+    _live, disc_err = tracker.refresh()
+    assert disc_err is True
+    # Neither unverified descendant may be registered as a signalable target.
+    assert 200 not in tracker.known
+    assert 201 not in tracker.known
+    # RSS sampling fails closed because descendants could not be verified.
+    rss_mib, _m, had_err = tracker.sample_tree_rss_mib()
+    assert rss_mib is None and had_err is True
+
+    # Even if a malformed entry with expected_ct=None existed, _verify_live_identity rejects it.
+    tracker.known[200] = (unverified_child, None)  # type: ignore[assignment]
+    popen = _FakePopen(launcher)
+    survivors = tracker.terminate_tree(popen)
+    # Direct Popen root is still cleaned up safely; unverified descendants are NEVER signalled.
+    assert not launcher.alive
+    assert not unverified_child.terminated and not unverified_child.killed
+    assert not denied_child.terminated and not denied_child.killed
+    # Because post-teardown discovery saw unverified/denied children, survivors reports >= 1.
+    assert survivors >= 1
+
+    # Also verify direct Popen cleanup works even when the root itself has unknown create_time.
+    unknown_root = _FakeProc(500, None, 10 * mib)
+    unknown_root_ps = _fake_psutil({500: unknown_root})
+    unknown_tracker = wd._ProcessTreeTracker(500, unknown_root_ps)
+    assert unknown_tracker.init_discovery_error is True
+    assert 500 not in unknown_tracker.known
+    unknown_survivors = unknown_tracker.terminate_tree(_FakePopen(unknown_root))
+    assert not unknown_root.alive and unknown_root.terminated
+    assert unknown_survivors >= 1
+
+
+def test_guarded_solve_refuses_to_publish_when_survivors_remain_after_normal_exit(tmp_path, monkeypatch):
+    prob = tmp_path / "p.npz"
+    assert fem_cli.main(["example", "--out", str(prob), "--mesh-dims", "4", "2", "2"]) == 0
+
+    class _SurvivingTracker(wd._ProcessTreeTracker):
+        def refresh(self):
+            return [(SimpleNamespace(pid=999999), 1.0)], False
+
+        def terminate_tree(self, root_popen, *, used_new_session=False):
+            if root_popen.poll() is None:
+                root_popen.kill()
+            root_popen.wait(timeout=5.0)
+            return 1  # Simulate one surviving descendant that could not be killed.
+
+    monkeypatch.setattr(wd, "_ProcessTreeTracker", _SurvivingTracker)
+    out_dir = tmp_path / "survivor_fail"
+    emitted = []
+    args = SimpleNamespace(
+        problem=str(prob),
+        out_dir=str(out_dir),
+        method="adaptive_p1_injected",
+        backend="cpu",
+        timeout_s=None,
+        memory_cap_mb=None,
+        threads=2,
+        hard_timeout_s=30.0,
+        hard_rss_cap_mib=None,
+    )
+    rc = wd.guarded_solve(
+        args,
+        lambda msg, **kw: emitted.append(("fail", msg, kw)) or 2,
+        lambda p: emitted.append(("ok", p)),
+    )
+    assert rc == 2
+    assert emitted[-1][0] == "fail"
+    assert emitted[-1][1] == "guarded_worker_tree_survivors"
+    assert emitted[-1][2]["resources"]["tree_termination_survivors"] == 1
+    assert not (out_dir / "solution.npz").exists()
+    assert not (out_dir / "verification.json").exists()
+    assert not list(tmp_path.glob("mesh-guard-*"))
 
 
 def test_watchdog_without_psutil_reports_fallback_policy_honestly(tmp_path, monkeypatch):
@@ -241,24 +356,30 @@ def test_real_process_tree_termination_kills_wrapper_and_descendant_without_affe
             "c.wait()"
         )
         wrapper = subprocess.Popen([sys.executable, "-c", wrapper_code])
-        tracker = wd._ProcessTreeTracker(wrapper.pid, psutil)
+        try:
+            tracker = wd._ProcessTreeTracker(wrapper.pid, psutil)
 
-        deadline = time.monotonic() + 10.0
-        while not pid_file.exists() and time.monotonic() < deadline:
-            tracker.refresh()
-            time.sleep(0.05)
-        assert pid_file.exists(), "wrapper failed to spawn child in time"
-        child_pid = int(pid_file.read_text(encoding="utf-8").strip())
-        # Refresh once child is spawned so tracker sees wrapper + child (and venv launcher if any).
-        live = tracker.refresh()
-        live_pids = {int(p.pid) for p, _ct in live}
-        assert child_pid in live_pids
+            deadline = time.monotonic() + 10.0
+            while not pid_file.exists() and time.monotonic() < deadline:
+                tracker.refresh()
+                time.sleep(0.05)
+            assert pid_file.exists(), "wrapper failed to spawn child in time"
+            child_pid = int(pid_file.read_text(encoding="utf-8").strip())
+            # Refresh once child is spawned so tracker sees wrapper + child (and venv launcher if any).
+            live, disc_err = tracker.refresh()
+            assert disc_err is False
+            live_pids = {int(p.pid) for p, _ct in live}
+            assert child_pid in live_pids
 
-        survivors = tracker.terminate_tree(wrapper)
-        assert survivors == 0
-        assert wrapper.poll() is not None
-        assert not psutil.pid_exists(child_pid), "descendant child was orphaned!"
-        assert sibling.poll() is None, "unrelated sibling process must not be affected!"
+            survivors = tracker.terminate_tree(wrapper)
+            assert survivors == 0
+            assert wrapper.poll() is not None
+            assert not psutil.pid_exists(child_pid), "descendant child was orphaned!"
+            assert sibling.poll() is None, "unrelated sibling process must not be affected!"
+        finally:
+            if wrapper.poll() is None:
+                wrapper.kill()
+                wrapper.wait(timeout=5)
     finally:
         if sibling.poll() is None:
             sibling.kill()

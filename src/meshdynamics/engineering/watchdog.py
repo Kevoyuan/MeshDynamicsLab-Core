@@ -6,11 +6,16 @@ plus descendants, e.g. Windows ``uv``/``venv`` wrapper -> real Python interprete
 against both the sampled tree peak and the worker's reported OS high-water mark. It is a
 sampled watchdog, not an operating-system enforced allocation quota.
 
-On timeout, RSS cap violation, or interruption, only verified processes belonging to the
-launched worker tree (matched by ``(pid, create_time)``) are terminated/killed. If ``psutil``
-is unavailable on timeout-only runs, POSIX falls back to process-group termination while
-Windows can only terminate the direct child handle (reported explicitly in telemetry; no
-claim of wrapper-descendant termination without ``psutil``).
+On timeout, RSS cap violation, or interruption, only freshly identity-verified processes
+belonging to the launched worker tree (matched by ``(pid, create_time)`` via a fresh
+``psutil.Process`` lookup and ``is_running()``) are signalled, alongside direct cleanup of the
+launched ``Popen`` handle. Unverified descendants are never signalled, non-transient discovery
+errors (such as ``AccessDenied``) fail closed, and surviving descendants after worker exit
+prevent artifact publication.
+
+If ``psutil`` is unavailable on timeout-only runs, POSIX falls back to process-group
+termination while Windows can only terminate the direct child handle (reported explicitly in
+telemetry; no claim of wrapper-descendant termination without ``psutil``).
 
 No unverified staged output is published by this module.
 """
@@ -54,72 +59,129 @@ def _try_import_psutil() -> Any:
         return None
 
 
-def _safe_create_time(proc_obj: Any, psutil_mod: Any) -> Tuple[Optional[float], bool]:
-    """Return (create_time, alive). Never raises on exited/zombie processes."""
-    try:
-        return float(proc_obj.create_time()), True
-    except (psutil_mod.NoSuchProcess, psutil_mod.ZombieProcess):
-        return None, False
-    except psutil_mod.Error:
-        return None, True
+def _valid_create_time(value: Any) -> Optional[float]:
+    if isinstance(value, (bool, str, bytes)) or not isinstance(value, (int, float)):
+        return None
+    val = float(value)
+    return val if math.isfinite(val) else None
 
 
 class _ProcessTreeTracker:
-    """Tracks a launched worker process and its recursive descendants by (pid, create_time).
+    """Tracks a launched worker process and its recursive descendants by verified (pid, create_time).
 
-    Only processes verified against their recorded ``create_time`` are ever sampled or
-    terminated, preventing PID-reuse collisions and interference with unrelated processes.
+    Every identity check re-reads ``create_time()`` via a fresh ``psutil.Process(pid)`` instance
+    (avoiding stale cached timestamps on reused PIDs) and checks ``is_running()``. Unverified
+    descendants (unknown or mismatched ``create_time``) are never sampled or signalled.
+    Non-transient ``psutil.Error`` (e.g. ``AccessDenied``) is propagated so callers fail closed.
     """
 
     def __init__(self, root_pid: int, psutil_mod: Any) -> None:
         self.root_pid = int(root_pid)
         self.psutil = psutil_mod
         self.self_pid = int(os.getpid())
-        # pid -> (psutil.Process, recorded_create_time)
-        self.known: Dict[int, Tuple[Any, Optional[float]]] = {}
+        # pid -> (psutil.Process, verified finite create_time)
+        self.known: Dict[int, Tuple[Any, float]] = {}
+        self.init_discovery_error = False
+        self.unverified_descendants_seen = False
         if psutil_mod is not None:
-            self._register_pid(self.root_pid)
+            self.init_discovery_error = self._register_pid(self.root_pid)
 
-    def _register_proc(self, proc_obj: Any) -> None:
-        pid = int(proc_obj.pid)
-        if pid == self.self_pid:
-            return
-        if pid in self.known:
-            return
-        ct, alive = _safe_create_time(proc_obj, self.psutil)
-        if alive:
-            self.known[pid] = (proc_obj, ct)
+    def _fresh_create_time(self, pid: int) -> Tuple[Optional[Any], Optional[float], str]:
+        """Look up a fresh Process handle and uncached create_time.
 
-    def _register_pid(self, pid: int) -> None:
-        if pid == self.self_pid or pid in self.known:
-            return
+        Returns ``(fresh_proc, create_time, status)`` where ``status`` is one of:
+        ``"ok"``, ``"gone"`` (transient exit), or ``"error"`` (non-transient / unknown identity).
+        """
         try:
-            proc_obj = self.psutil.Process(pid)
-        except (self.psutil.NoSuchProcess, self.psutil.ZombieProcess, self.psutil.Error):
-            return
-        self._register_proc(proc_obj)
+            fresh = self.psutil.Process(pid)
+            ct = _valid_create_time(fresh.create_time())
+        except (self.psutil.NoSuchProcess, self.psutil.ZombieProcess):
+            return None, None, "gone"
+        except self.psutil.Error:
+            return None, None, "error"
+        if ct is None:
+            return None, None, "error"
+        return fresh, ct, "ok"
 
-    def _identity_matches(self, proc_obj: Any, expected_ct: Optional[float]) -> bool:
-        if int(proc_obj.pid) == self.self_pid:
+    def _register_proc(self, proc_obj: Any) -> bool:
+        """Register a process only if it has a valid finite create_time. Returns True on non-transient error."""
+        pid = int(proc_obj.pid)
+        if pid == self.self_pid or pid in self.known:
             return False
-        if expected_ct is None:
-            return True
-        ct_now, alive = _safe_create_time(proc_obj, self.psutil)
-        if not alive:
+        fresh, ct, status = self._fresh_create_time(pid)
+        if status == "gone":
             return False
-        if ct_now is None:
+        if status != "ok" or fresh is None or ct is None:
             return True
-        return abs(ct_now - expected_ct) <= 1.0e-3
+        self.known[pid] = (fresh, ct)
+        return False
 
-    def refresh(self) -> List[Tuple[Any, Optional[float]]]:
-        """Discover any new descendants across all currently live tracked processes."""
+    def _register_pid(self, pid: int) -> bool:
+        """Register a PID with verified identity. Returns True on non-transient discovery error."""
+        if pid == self.self_pid or pid in self.known:
+            return False
+        fresh, ct, status = self._fresh_create_time(pid)
+        if status == "gone":
+            return False
+        if status != "ok" or fresh is None or ct is None:
+            return True
+        self.known[pid] = (fresh, ct)
+        return False
+
+    def _verify_live_identity(self, pid: int, proc_obj: Any, expected_ct: Optional[float]) -> Tuple[Optional[Any], str]:
+        """Verify a tracked process is still the exact same live OS process.
+
+        Never returns verified if ``expected_ct`` is unknown, ``is_running()`` is False, or a
+        fresh ``psutil.Process(pid).create_time()`` lookup fails or differs.
+        Returns ``(fresh_proc_or_none, status)`` in ``{"match", "gone", "mismatch", "error"}``.
+        """
+        if pid == self.self_pid:
+            return None, "mismatch"
+        exp = _valid_create_time(expected_ct)
+        if exp is None:
+            return None, "mismatch"
+        try:
+            if not proc_obj.is_running():
+                return None, "gone"
+        except (self.psutil.NoSuchProcess, self.psutil.ZombieProcess):
+            return None, "gone"
+        except self.psutil.Error:
+            return None, "error"
+
+        fresh, ct_now, status = self._fresh_create_time(pid)
+        if status == "gone":
+            return None, "gone"
+        if status != "ok" or fresh is None or ct_now is None:
+            return None, "error"
+        if abs(ct_now - exp) > 1.0e-3:
+            return None, "mismatch"
+        try:
+            if not fresh.is_running():
+                return None, "gone"
+        except (self.psutil.NoSuchProcess, self.psutil.ZombieProcess):
+            return None, "gone"
+        except self.psutil.Error:
+            return None, "error"
+        return fresh, "match"
+
+    def refresh(self) -> Tuple[List[Tuple[Any, float]], bool]:
+        """Discover descendants across all live verified tracked processes.
+
+        Returns ``(live_verified_pairs, discovery_error)``.
+        Transient ``NoSuchProcess`` / ``ZombieProcess`` exits are ignored; non-transient
+        ``psutil.Error`` (e.g. ``AccessDenied``) or unknown ``create_time`` sets
+        ``discovery_error=True`` so callers fail closed instead of silently omitting descendants.
+        """
         if self.psutil is None:
-            return []
-        if self.root_pid not in self.known:
-            self._register_pid(self.root_pid)
+            return [], True
 
-        # Iteratively expand from all tracked processes so grandchildren remain tracked even if
-        # an intermediate wrapper process exits before its child.
+        discovery_error = bool(self.init_discovery_error)
+        if self.root_pid not in self.known:
+            if self._register_pid(self.root_pid):
+                discovery_error = True
+
+        # Expand recursively across all tracked processes so grandchildren remain tracked even
+        # if an intermediate wrapper exits before its child.
         visited: set[int] = set()
         queue = list(self.known.keys())
         while queue:
@@ -131,54 +193,66 @@ class _ProcessTreeTracker:
             if entry is None:
                 continue
             proc_obj, expected_ct = entry
-            if not self._identity_matches(proc_obj, expected_ct):
+            fresh, vstatus = self._verify_live_identity(pid, proc_obj, expected_ct)
+            if vstatus == "error":
+                discovery_error = True
+                continue
+            if vstatus != "match" or fresh is None:
                 continue
             try:
-                children = proc_obj.children(recursive=True)
+                children = fresh.children(recursive=True)
             except (self.psutil.NoSuchProcess, self.psutil.ZombieProcess):
                 continue
             except self.psutil.Error:
+                discovery_error = True
+                self.unverified_descendants_seen = True
                 continue
             for child in children:
                 cpid = int(child.pid)
                 if cpid == self.self_pid:
                     continue
                 if cpid not in self.known:
-                    self._register_proc(child)
-                    if cpid in self.known:
+                    if self._register_proc(child):
+                        discovery_error = True
+                        self.unverified_descendants_seen = True
+                    elif cpid in self.known:
                         queue.append(cpid)
 
-        live: List[Tuple[Any, Optional[float]]] = []
+        live: List[Tuple[Any, float]] = []
         for pid, (proc_obj, expected_ct) in list(self.known.items()):
-            if not self._identity_matches(proc_obj, expected_ct):
+            fresh, vstatus = self._verify_live_identity(pid, proc_obj, expected_ct)
+            if vstatus == "error":
+                discovery_error = True
                 continue
-            try:
-                if proc_obj.is_running():
-                    live.append((proc_obj, expected_ct))
-            except (self.psutil.NoSuchProcess, self.psutil.ZombieProcess):
-                continue
-            except self.psutil.Error:
-                live.append((proc_obj, expected_ct))
-        return live
+            if vstatus == "match" and fresh is not None:
+                live.append((fresh, expected_ct))
+        return live, discovery_error
 
     def sample_tree_rss_mib(self) -> Tuple[Optional[float], int, bool]:
-        """Sample aggregate RSS (MiB) across root + all live descendants.
+        """Sample aggregate RSS (MiB) across root + all verified live descendants.
 
         Returns ``(total_rss_mib, measured_count, measurement_error)``.
-        Transient ``NoSuchProcess`` / ``ZombieProcess`` races are ignored cleanly; non-transient
-        ``psutil.Error`` (e.g. ``AccessDenied``) sets ``measurement_error=True`` to fail closed.
+        Fails closed (``measurement_error=True``) on any non-transient discovery or memory
+        inspection error so descendants are never silently omitted from the RSS cap check.
         """
         if self.psutil is None:
             return None, 0, True
-        live = self.refresh()
+        live, discovery_error = self.refresh()
+        if discovery_error:
+            return None, 0, True
         total_bytes = 0
         measured = 0
         had_error = False
         for proc_obj, expected_ct in live:
-            if not self._identity_matches(proc_obj, expected_ct):
+            pid = int(proc_obj.pid)
+            fresh, vstatus = self._verify_live_identity(pid, proc_obj, expected_ct)
+            if vstatus == "error":
+                had_error = True
+                continue
+            if vstatus != "match" or fresh is None:
                 continue
             try:
-                info = proc_obj.memory_info()
+                info = fresh.memory_info()
                 rss = int(info.rss)
             except (self.psutil.NoSuchProcess, self.psutil.ZombieProcess):
                 continue
@@ -195,39 +269,59 @@ class _ProcessTreeTracker:
         return float(total_bytes) / float(1024**2), measured, False
 
     def terminate_tree(self, root_popen: subprocess.Popen, *, used_new_session: bool = False) -> int:
-        """Terminate and kill ONLY the launched worker tree; returns count of surviving tracked procs."""
+        """Terminate and kill ONLY verified launched-tree processes + direct Popen root handle.
+
+        Never signals an unverified descendant. Returns count of surviving verified processes
+        (plus 1 if ``root_popen`` failed to exit or post-teardown discovery failed while root
+        tree verification could not confirm zero survivors).
+        """
         if self.psutil is not None:
-            # Capture any late-spawned descendants before signalling root.
             for _pass in range(2):
-                live_pairs = self.refresh()
-                # Signal descendants first, root last, so wrappers cannot respawn before teardown.
+                live_pairs, _disc_err = self.refresh()
+                # Signal verified descendants first, root last, so wrappers cannot respawn.
                 live_pairs.sort(key=lambda pair: 1 if int(pair[0].pid) == self.root_pid else 0)
-                targets: List[Any] = []
+                targets: List[Tuple[Any, float]] = []
                 for proc_obj, expected_ct in live_pairs:
-                    if not self._identity_matches(proc_obj, expected_ct):
+                    pid = int(proc_obj.pid)
+                    fresh, vstatus = self._verify_live_identity(pid, proc_obj, expected_ct)
+                    if vstatus != "match" or fresh is None:
                         continue
-                    targets.append(proc_obj)
+                    targets.append((fresh, expected_ct))
                     try:
-                        proc_obj.terminate()
+                        fresh.terminate()
                     except (self.psutil.NoSuchProcess, self.psutil.ZombieProcess):
                         pass
                     except self.psutil.Error:
                         pass
                 if targets:
-                    _gone, alive = self.psutil.wait_procs(targets, timeout=0.35)
+                    _gone, alive = self.psutil.wait_procs([p for p, _ct in targets], timeout=0.35)
                     for proc_obj in alive:
-                        entry = self.known.get(int(proc_obj.pid))
-                        if entry is not None and not self._identity_matches(proc_obj, entry[1]):
+                        pid = int(proc_obj.pid)
+                        entry = self.known.get(pid)
+                        if entry is None:
+                            continue
+                        fresh, vstatus = self._verify_live_identity(pid, entry[0], entry[1])
+                        if vstatus != "match" or fresh is None:
                             continue
                         try:
-                            proc_obj.kill()
+                            fresh.kill()
                         except (self.psutil.NoSuchProcess, self.psutil.ZombieProcess):
                             pass
                         except self.psutil.Error:
                             pass
                     if alive:
                         self.psutil.wait_procs(alive, timeout=1.5)
-            # Final root wait & survivor count.
+
+            # Always retain direct Popen handle cleanup regardless of psutil identity status.
+            if root_popen.poll() is None:
+                try:
+                    root_popen.terminate()
+                except OSError:
+                    pass
+                try:
+                    root_popen.wait(timeout=0.35)
+                except subprocess.TimeoutExpired:
+                    pass
             if root_popen.poll() is None:
                 try:
                     root_popen.kill()
@@ -237,18 +331,20 @@ class _ProcessTreeTracker:
                 root_popen.wait(timeout=5.0)
             except subprocess.TimeoutExpired:
                 pass
-            remaining = [
-                p for p, ct in self.refresh() if self._identity_matches(p, ct)
-            ]
-            return len(remaining)
+
+            remaining, final_disc_err = self.refresh()
+            survivors = len(remaining)
+            if root_popen.poll() is None:
+                survivors = max(survivors, 1)
+            if final_disc_err or self.unverified_descendants_seen:
+                survivors = max(survivors, 1)
+            return survivors
 
         # Fallback path when psutil is not installed.
         if used_new_session and os.name == "posix":
             try:
                 os.killpg(root_popen.pid, signal.SIGTERM)
-            except ProcessLookupError:
-                pass
-            except OSError:
+            except (ProcessLookupError, OSError):
                 pass
             try:
                 root_popen.wait(timeout=0.35)
@@ -256,9 +352,7 @@ class _ProcessTreeTracker:
                 pass
             try:
                 os.killpg(root_popen.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-            except OSError:
+            except (ProcessLookupError, OSError):
                 pass
 
         if root_popen.poll() is None:
@@ -366,7 +460,7 @@ def guarded_solve(args, fail, emit):
                         else:
                             # Timeout-only path still tracks descendants so wrapper children
                             # are reliably terminated if the wall deadline fires.
-                            live = tracker.refresh()
+                            live, _disc_err = tracker.refresh()
                             if live:
                                 max_tree_procs = max(max_tree_procs, len(live))
                     time.sleep(0.02)
@@ -374,9 +468,11 @@ def guarded_solve(args, fail, emit):
                 if failure is not None or proc.poll() is None:
                     survivors = tracker.terminate_tree(proc, used_new_session=use_new_session)
                 else:
-                    # Normal exit: ensure any lingering descendant spawned by a wrapper is cleaned up.
-                    if psutil is not None and tracker.refresh():
-                        survivors = tracker.terminate_tree(proc, used_new_session=use_new_session)
+                    # Normal exit: ensure no lingering descendants survive before publishing.
+                    if psutil is not None:
+                        live_after, disc_err_after = tracker.refresh()
+                        if live_after or disc_err_after or tracker.unverified_descendants_seen:
+                            survivors = tracker.terminate_tree(proc, used_new_session=use_new_session)
                     proc.wait()
 
         elapsed = (time.monotonic() - started) * 1000.0
@@ -396,6 +492,9 @@ def guarded_solve(args, fail, emit):
 
         if failure is not None:
             outcome = ("fail", (failure, {"resources": stats}))
+        elif survivors > 0:
+            # Fail closed if any descendant could not be confirmed terminated after worker exit.
+            outcome = ("fail", ("guarded_worker_tree_survivors", {"resources": stats}))
         else:
             try:
                 payload = json.loads((stage / "stdout.log").read_text(encoding="utf-8"))

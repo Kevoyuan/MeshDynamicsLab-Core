@@ -30,7 +30,9 @@ from ..general_mesh_research.contract import (
 from .api import (
     BACKEND_CHOICES,
     DEFAULT_BACKEND,
+    DEFAULT_GPU_VARIANT,
     DEFAULT_METHOD,
+    GPU_VARIANT_CHOICES,
     PREVIEW_NOTE,
     SOLVER_METHODS,
     SOLUTION_SCHEMA,
@@ -39,6 +41,7 @@ from .api import (
     settings_with_limits,
     solution_summary,
     solve_problem,
+    validate_gpu_variant,
     verify_solution,
     write_solution_npz,
 )
@@ -205,16 +208,25 @@ def _cmd_solve(args: argparse.Namespace) -> int:
 
     backend = getattr(args, "backend", DEFAULT_BACKEND)
     try:
+        gpu_variant = validate_gpu_variant(getattr(args, "gpu_variant", DEFAULT_GPU_VARIANT))
+    except ValueError as exc:
+        return _fail(f"invalid_gpu_variant:{exc}", method=args.method, backend=backend)
+    try:
         with _thread_limits(settings.num_threads):
-            if backend == DEFAULT_BACKEND:
+            if backend == DEFAULT_BACKEND and gpu_variant == DEFAULT_GPU_VARIANT:
                 output = solve_problem(problem, settings, method=args.method)
-            else:
+            elif gpu_variant == DEFAULT_GPU_VARIANT:
                 output = solve_problem(problem, settings, method=args.method, backend=backend)
+            else:
+                output = solve_problem(
+                    problem, settings, method=args.method, backend=backend, gpu_variant=gpu_variant
+                )
     except CudaBackendError as exc:
         return _fail(
             f"cuda_backend_error:{type(exc).__name__}:{exc}",
             method=args.method,
             backend=backend,
+            gpu_variant=gpu_variant,
         )
     except Exception as exc:  # noqa: BLE001
         return _fail(f"solve_raised:{type(exc).__name__}:{exc}", method=args.method)
@@ -245,6 +257,17 @@ def _cmd_solve(args: argparse.Namespace) -> int:
         solution_path=str(sol_path) if sol_sha is not None else None,
         solution_sha256=sol_sha,
         package_version=_package_version(),
+    )
+    extra_meta = dict(output.extra_meta or {})
+    gpu_tel = extra_meta.get("gpu_telemetry") or {}
+    summary["backend"]["requested_gpu_variant"] = extra_meta.get(
+        "requested_gpu_variant", gpu_tel.get("requested_gpu_variant", gpu_variant)
+    )
+    summary["backend"]["effective_gpu_variant"] = extra_meta.get(
+        "effective_gpu_variant", gpu_tel.get("effective_gpu_variant")
+    )
+    summary["backend"]["resident_precond_dispatch_reason"] = extra_meta.get(
+        "resident_precond_dispatch_reason", gpu_tel.get("resident_precond_dispatch_reason")
     )
     summary["settings"] = settings.to_dict()
     summary["process_peak_rss_mib"] = peak_rss_mib()
@@ -383,6 +406,12 @@ def _add_fem_commands(fem_sub: Any) -> None:
         default=DEFAULT_BACKEND,
         choices=list(BACKEND_CHOICES),
         help="Execution backend: cpu (default), cuda (explicit FP64 GPU), or auto (conservative).",
+    )
+    p_so.add_argument(
+        "--gpu-variant",
+        default=DEFAULT_GPU_VARIANT,
+        choices=list(GPU_VARIANT_CHOICES),
+        help="Optional CUDA preconditioner variant: spectral_resident (default) or resident_precond (opt-in experimental).",
     )
     p_so.add_argument("--timeout-s", type=float, default=None, help="Solver soft wall-time budget; not a hard process watchdog.")
     p_so.add_argument("--memory-cap-mb", type=float, default=None, help="Solver routing memory budget; not a hard RSS cap.")

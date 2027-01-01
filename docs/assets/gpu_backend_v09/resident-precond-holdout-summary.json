@@ -1,0 +1,143 @@
+{
+  "schema": "meshdynamics.public_summary.gpu_resident_precond_holdout.v1",
+  "status": "opt_in_experimental_accepted_on_bounded_holdout",
+  "default_backend": "cpu",
+  "default_gpu_variant": "spectral_resident",
+  "opt_in_gpu_variant": "resident_precond",
+  "tiny_grid_delegation_threshold_free_dofs": 2048,
+  "baseline_definition": "Current production GPU spectral_resident backend invoked via the identical public solve_problem(..., method='adaptive_p1_injected', backend='cuda', gpu_variant=...) API path (NOT a CPU, classical Newton, or commercial FEM comparison).",
+  "scope_and_limits": [
+    "Synthetic homogeneous isotropic compressible neo-Hookean static P1 tetrahedral meshes only (4,527 to 109,440 free DOFs); no >250k integration claim and no industrial certification.",
+    "6 disjoint fresh held-out meshes, 3 interleaved isolated subprocess rounds x 2 trials/worker (cold_first + warm_repeat) = 72 GPU trials + 3 fresh CPU references = 75 trajectories / 975 independent physical equilibrium states.",
+    "0 measured fallbacks, 0 timeouts; GPU contention not detected at pre/post sampled boundaries."
+  ],
+  "environment": {
+    "platform": "Windows-11-AMD64",
+    "num_threads_configured": 2,
+    "python_version": "3.12.16",
+    "numpy_version": "2.3.5",
+    "scipy_version": "1.17.0",
+    "cupy_version": "14.3.0",
+    "cuda_runtime_version": 13050,
+    "gpu_device_name": "NVIDIA GeForce RTX 4070 SUPER",
+    "gpu_total_mib": 12281.5,
+    "dtype": "float64 (--fmad=false)"
+  },
+  "independent_verification": {
+    "trajectories_accepted": 75,
+    "trajectories_total": 75,
+    "physical_states_verified": 975,
+    "max_rel_disp_err_vs_ref": 7.157826e-10,
+    "max_rel_disp_err_gt50k_vs_baseline_gpu": 2.331124e-15,
+    "max_nonlinear_rel_res_gpu_trials": 6.953195e-09,
+    "max_nonlinear_rel_res_all_75_trajectories_physical_gate": 1.41037e-08,
+    "residual_gate_note": "Nonlinear equilibrium check uses the independent fresh-NumPy physical checker gate (distinct from the inner linear Krylov relative residual criterion 1e-8)."
+  },
+  "timing_boundaries": {
+    "solver_wall_ms": "Matched internal solver time (output.total_wall_ms) excluding strict geometry preflight.",
+    "call_wall_ms": "Matched full public solve_problem(...) API wall time, inclusive of identical strict geometry preflight on cold_first (cached on warm_repeat), CUDA probe, solve, and cleanup.",
+    "outer_subprocess_ms": "Full isolated worker process wall time covering both cold_first and warm_repeat solves plus Python/CuPy startup and NPZ I/O."
+  },
+  "summary_metrics": {
+    "gt50k_median_solver_reduction_cold_pct": 39.06,
+    "gt50k_median_solver_reduction_warm_pct": 43.49,
+    "gt50k_median_api_call_reduction_cold_pct": 15.16,
+    "gt50k_median_api_call_reduction_warm_pct": 43.43,
+    "small_max_solver_overhead_cold_pct": -4.83,
+    "small_max_solver_overhead_warm_pct": -9.73,
+    "worst_case_solver_reduction_cold_pct": 4.83,
+    "worst_case_solver_reduction_warm_pct": 9.73
+  },
+  "holdout_cases": [
+    {
+      "case": "small_tapered_4k",
+      "family": "tapered",
+      "group": "small",
+      "free_dofs": 4992,
+      "tets": 7644,
+      "ref_source": "fresh_cpu",
+      "cold_solver_ms": {"spectral_resident": 1492.5, "resident_precond": 1420.4, "reduction_pct": 4.83},
+      "warm_solver_ms": {"spectral_resident": 1305.0, "resident_precond": 1146.2, "reduction_pct": 12.17},
+      "cold_api_call_ms": {"spectral_resident": 2207.3, "resident_precond": 2146.1, "reduction_pct": 2.77},
+      "warm_api_call_ms": {"spectral_resident": 1306.3, "resident_precond": 1147.5, "reduction_pct": 12.16},
+      "max_rel_disp_err_vs_ref": 6.57e-10,
+      "gpu_peak_pool_mib": {"spectral_resident": 18.2, "resident_precond": 26.0},
+      "worker_peak_rss_mib": {"spectral_resident": 593.0, "resident_precond": 594.0}
+    },
+    {
+      "case": "small_delaunay_5k",
+      "family": "delaunay",
+      "group": "small",
+      "free_dofs": 4527,
+      "tets": 7178,
+      "ref_source": "fresh_cpu",
+      "cold_solver_ms": {"spectral_resident": 1321.7, "resident_precond": 1170.0, "reduction_pct": 11.48},
+      "warm_solver_ms": {"spectral_resident": 1002.6, "resident_precond": 905.0, "reduction_pct": 9.73},
+      "cold_api_call_ms": {"spectral_resident": 2022.9, "resident_precond": 1870.2, "reduction_pct": 7.55},
+      "warm_api_call_ms": {"spectral_resident": 1003.9, "resident_precond": 906.5, "reduction_pct": 9.70},
+      "max_rel_disp_err_vs_ref": 7.1578e-10,
+      "gpu_peak_pool_mib": {"spectral_resident": 17.0, "resident_precond": 25.0},
+      "worker_peak_rss_mib": {"spectral_resident": 590.0, "resident_precond": 593.0}
+    },
+    {
+      "case": "irregular_delaunay_14k",
+      "family": "delaunay",
+      "group": "irregular",
+      "free_dofs": 12369,
+      "tets": 21662,
+      "ref_source": "fresh_cpu",
+      "cold_solver_ms": {"spectral_resident": 1954.7, "resident_precond": 1489.6, "reduction_pct": 23.79},
+      "warm_solver_ms": {"spectral_resident": 1669.0, "resident_precond": 1219.1, "reduction_pct": 26.96},
+      "cold_api_call_ms": {"spectral_resident": 3635.1, "resident_precond": 3165.6, "reduction_pct": 12.91},
+      "warm_api_call_ms": {"spectral_resident": 1671.3, "resident_precond": 1221.5, "reduction_pct": 26.91},
+      "max_rel_disp_err_vs_ref": 2.94e-11,
+      "gpu_peak_pool_mib": {"spectral_resident": 65.0, "resident_precond": 101.0},
+      "worker_peak_rss_mib": {"spectral_resident": 674.0, "resident_precond": 641.0}
+    },
+    {
+      "case": "holdout_stepped_58k",
+      "family": "stepped",
+      "group": "gt50k",
+      "free_dofs": 56961,
+      "tets": 99060,
+      "ref_source": "spectral_resident_gpu",
+      "cold_solver_ms": {"spectral_resident": 4348.9, "resident_precond": 2662.2, "reduction_pct": 38.78},
+      "warm_solver_ms": {"spectral_resident": 4145.6, "resident_precond": 2342.7, "reduction_pct": 43.49},
+      "cold_api_call_ms": {"spectral_resident": 10476.6, "resident_precond": 8803.6, "reduction_pct": 15.97},
+      "warm_api_call_ms": {"spectral_resident": 4151.0, "resident_precond": 2348.3, "reduction_pct": 43.43},
+      "max_rel_disp_err_vs_ref": 1.80e-15,
+      "gpu_peak_pool_mib": {"spectral_resident": 248.0, "resident_precond": 341.0},
+      "worker_peak_rss_mib": {"spectral_resident": 1153.0, "resident_precond": 1077.0}
+    },
+    {
+      "case": "holdout_warped_68k",
+      "family": "warped",
+      "group": "gt50k",
+      "free_dofs": 65280,
+      "tets": 115200,
+      "ref_source": "spectral_resident_gpu",
+      "cold_solver_ms": {"spectral_resident": 4975.0, "resident_precond": 3026.1, "reduction_pct": 39.17},
+      "warm_solver_ms": {"spectral_resident": 4799.7, "resident_precond": 2701.7, "reduction_pct": 43.71},
+      "cold_api_call_ms": {"spectral_resident": 12859.4, "resident_precond": 10910.3, "reduction_pct": 15.16},
+      "warm_api_call_ms": {"spectral_resident": 4805.0, "resident_precond": 2707.8, "reduction_pct": 43.65},
+      "max_rel_disp_err_vs_ref": 2.33e-15,
+      "gpu_peak_pool_mib": {"spectral_resident": 251.0, "resident_precond": 346.0},
+      "worker_peak_rss_mib": {"spectral_resident": 1213.0, "resident_precond": 1139.0}
+    },
+    {
+      "case": "holdout_tapered_110k",
+      "family": "tapered",
+      "group": "gt50k",
+      "free_dofs": 109440,
+      "tets": 196992,
+      "ref_source": "spectral_resident_gpu",
+      "cold_solver_ms": {"spectral_resident": 8112.2, "resident_precond": 4943.4, "reduction_pct": 39.06},
+      "warm_solver_ms": {"spectral_resident": 8129.4, "resident_precond": 4798.7, "reduction_pct": 40.97},
+      "cold_api_call_ms": {"spectral_resident": 21770.4, "resident_precond": 18706.4, "reduction_pct": 14.07},
+      "warm_api_call_ms": {"spectral_resident": 8138.5, "resident_precond": 4807.6, "reduction_pct": 40.93},
+      "max_rel_disp_err_vs_ref": 7.49e-16,
+      "gpu_peak_pool_mib": {"spectral_resident": 549.7, "resident_precond": 770.4},
+      "worker_peak_rss_mib": {"spectral_resident": 1756.8, "resident_precond": 1597.5}
+    }
+  ]
+}

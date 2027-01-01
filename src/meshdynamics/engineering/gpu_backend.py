@@ -40,6 +40,7 @@ from ..adaptive_solver_research.selector import (
     select_route,
 )
 from ..general_mesh_research.contract import ExplicitMeshProblem, SolverOutput, SolverSettings
+from ..multilevel_research import hierarchy as H
 from ..multilevel_research.candidate import FROZEN_V06_CANDIDATE_NAME, FROZEN_V06_CONFIG
 from ..multilevel_research.krylov import KrylovResult
 from ..multilevel_research.mechanisms import _solve_v06_impl
@@ -48,6 +49,15 @@ DEFAULT_BACKEND = "cpu"
 BACKEND_CHOICES: Tuple[str, ...] = ("cpu", "cuda", "auto")
 GPU_SUPPORTED_METHODS: Tuple[str, ...] = ("adaptive_p1_injected", "v06_multilevel")
 GPU_VARIANT_NAME = "spectral_resident"
+DEFAULT_GPU_VARIANT = GPU_VARIANT_NAME
+GPU_VARIANT_RESIDENT_PRECOND = "resident_precond"
+GPU_VARIANT_CHOICES: Tuple[str, ...] = (GPU_VARIANT_NAME, GPU_VARIANT_RESIDENT_PRECOND)
+# Deterministic general minimum free-DOF threshold for opt-in resident_precond dispatch,
+# calibrated strictly on Phase B development meshes: at 4.2k-4.7k DOFs resident_precond
+# already beats spectral_resident by 9-14% warm / 13-25% cold inside _MultilevelLinear,
+# while below 2048 DOFs (<~680 nodes, <0.5 MB tangent) tiny grids retain the exact baseline
+# spectral_resident path transparently.
+RESIDENT_PRECOND_MIN_FREE_DOFS = 2048
 
 # Conservative deterministic auto-routing threshold: matches HARD_NO_FINE_DIRECT_DOFS so
 # auto mode only attempts CUDA in the multilevel regime where GPU amortizes launch/transfer
@@ -259,6 +269,354 @@ extern "C" __global__ void dinv3(
     oi[2] = dm[6] * vi[0] + dm[7] * vi[1] + dm[8] * vi[2];
 }
 """
+
+# Exact FP64 CUDA kernel: gather 3x3 nodal diagonal blocks directly from resident CSR K.data,
+# check exact Sylvester SPD criterion (a00>0, c22>0, det>0, all finite), and compute exact
+# analytic 3x3 inverse directly into inv_blks (zero host transfer when all blocks are SPD).
+_CSR_DIAG3_INV_CUDA = r"""
+extern "C" __global__ void csr_diag3_inv(
+    const int n_nodes,
+    const double* k_data,
+    const int* slots,
+    double* raw_blks,
+    double* inv_blks,
+    int* non_spd_flag
+) {
+    int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i >= n_nodes) return;
+    const int* sl = slots + 9 * i;
+    double b[9];
+    #pragma unroll
+    for (int k = 0; k < 9; ++k) {
+        int s = sl[k];
+        b[k] = (s >= 0) ? k_data[s] : 0.0;
+    }
+    double a00 = b[0];
+    double a11 = b[4];
+    double a22 = b[8];
+    double a01 = 0.5 * (b[1] + b[3]);
+    double a02 = 0.5 * (b[2] + b[6]);
+    double a12 = 0.5 * (b[5] + b[7]);
+    double* rb = raw_blks + 9 * i;
+    rb[0] = a00; rb[1] = a01; rb[2] = a02;
+    rb[3] = a01; rb[4] = a11; rb[5] = a12;
+    rb[6] = a02; rb[7] = a12; rb[8] = a22;
+
+    double c00 = a11 * a22 - a12 * a12;
+    double c01 = -(a01 * a22 - a12 * a02);
+    double c02 = a01 * a12 - a11 * a02;
+    double c11 = a00 * a22 - a02 * a02;
+    double c12 = -(a00 * a12 - a01 * a02);
+    double c22 = a00 * a11 - a01 * a01;
+    double det = a00 * c00 + a01 * c01 + a02 * c02;
+
+    bool ok = isfinite(a00) && isfinite(a11) && isfinite(a22)
+           && isfinite(a01) && isfinite(a02) && isfinite(a12)
+           && isfinite(det) && (a00 > 0.0) && (c22 > 0.0) && (det > 0.0);
+    double* ib = inv_blks + 9 * i;
+    if (!ok) {
+        atomicExch(non_spd_flag, 1);
+        #pragma unroll
+        for (int k = 0; k < 9; ++k) ib[k] = 0.0;
+        return;
+    }
+    double inv_det = 1.0 / det;
+    ib[0] = c00 * inv_det; ib[1] = c01 * inv_det; ib[2] = c02 * inv_det;
+    ib[3] = c01 * inv_det; ib[4] = c11 * inv_det; ib[5] = c12 * inv_det;
+    ib[6] = c02 * inv_det; ib[7] = c12 * inv_det; ib[8] = c22 * inv_det;
+}
+"""
+
+# Exact FP64 CUDA kernel: direct disjoint-aggregate Galerkin K_c = P0^T K P0 into dense (nc, nc)
+# GPU buffer (zero cuSPARSE SpGEMM workspace; valid for any disjoint tentative P0 with width <= 6).
+_GALERKIN_BLOCK_AGG_CUDA = r"""
+extern "C" __global__ void galerkin_block_agg_fp64(
+    const int n_dofs,
+    const int nc,
+    const int* indptr,
+    const int* indices,
+    const double* k_data,
+    const double* q_node,
+    const int* node_col_off,
+    const int* node_col_k,
+    double* kc_dense
+) {
+    int r = blockIdx.x * blockDim.x + threadIdx.x;
+    if (r >= n_dofs) return;
+    int i = r / 3;
+    int dr = r - 3 * i;
+    int ci0 = node_col_off[i];
+    int ki = node_col_k[i];
+    const double* qi = q_node + (size_t)18 * (size_t)i + 6 * dr;
+
+    int seen_cj0[4];
+    int seen_kj[4];
+    double acc[4][6];
+    int n_seen = 0;
+
+    int p0 = indptr[r];
+    int p1 = indptr[r + 1];
+    for (int p = p0; p < p1; ++p) {
+        int c = indices[p];
+        double val = k_data[p];
+        if (val == 0.0) continue;
+        int j = c / 3;
+        int dc = c - 3 * j;
+        int cj0 = node_col_off[j];
+        int kj = node_col_k[j];
+        const double* qj = q_node + (size_t)18 * (size_t)j + 6 * dc;
+
+        int slot = -1;
+        for (int s = 0; s < n_seen; ++s) {
+            if (seen_cj0[s] == cj0) {
+                slot = s;
+                break;
+            }
+        }
+        if (slot >= 0) {
+            for (int b = 0; b < kj; ++b) {
+                acc[slot][b] += val * qj[b];
+            }
+        } else if (n_seen < 4) {
+            slot = n_seen++;
+            seen_cj0[slot] = cj0;
+            seen_kj[slot] = kj;
+            for (int b = 0; b < kj; ++b) {
+                acc[slot][b] = val * qj[b];
+            }
+        } else {
+            for (int a = 0; a < ki; ++a) {
+                double qia_val = qi[a] * val;
+                double* row_dst = kc_dense + (size_t)(ci0 + a) * (size_t)nc + cj0;
+                for (int b = 0; b < kj; ++b) {
+                    atomicAdd(row_dst + b, qia_val * qj[b]);
+                }
+            }
+        }
+    }
+
+    for (int s = 0; s < n_seen; ++s) {
+        int cj0 = seen_cj0[s];
+        int kj = seen_kj[s];
+        for (int a = 0; a < ki; ++a) {
+            double qia = qi[a];
+            double* row_dst = kc_dense + (size_t)(ci0 + a) * (size_t)nc + cj0;
+            for (int b = 0; b < kj; ++b) {
+                atomicAdd(row_dst + b, qia * acc[s][b]);
+            }
+        }
+    }
+}
+"""
+
+
+def validate_gpu_variant(gpu_variant: str) -> str:
+    """Validate optional GPU variant name (fail closed on unknown values)."""
+    if not isinstance(gpu_variant, str) or gpu_variant not in GPU_VARIANT_CHOICES:
+        raise ValueError(
+            f"Unknown gpu_variant: {gpu_variant!r}. Expected one of {list(GPU_VARIANT_CHOICES)}."
+        )
+    return gpu_variant
+
+
+def build_csr_diag3_slots(indptr: np.ndarray, indices: np.ndarray, n_dofs: int) -> np.ndarray:
+    """Vectorized symbolic map: for each free node i and (r,c) in 3x3, CSR data index or -1."""
+    if n_dofs < 0 or n_dofs % 3 != 0:
+        raise ValueError(f"Expected non-negative n_dofs multiple of 3, got {n_dofs}")
+    indptr_i = np.asarray(indptr, dtype=np.int64)
+    indices_i = np.asarray(indices, dtype=np.int64)
+    if indptr_i.ndim != 1 or indptr_i.size != n_dofs + 1:
+        raise ValueError(f"indptr length mismatch: expected {n_dofs + 1}, got {indptr_i.size}")
+    if int(indptr_i[-1]) != int(indices_i.size):
+        raise ValueError(f"CSR indptr[-1]={int(indptr_i[-1])} != indices.size={int(indices_i.size)}")
+    n_fn = n_dofs // 3
+    slots = np.full((n_fn, 9), -1, dtype=np.int32)
+    if indices_i.size == 0 or n_fn == 0:
+        return np.ascontiguousarray(slots, dtype=np.int32)
+    row_counts = np.diff(indptr_i)
+    if np.any(row_counts < 0):
+        raise ValueError("CSR indptr must be non-decreasing")
+    rows = np.repeat(np.arange(n_dofs, dtype=np.int64), row_counts)
+    node_r = rows // 3
+    node_c = indices_i // 3
+    mask = (node_r == node_c) & (indices_i >= 0) & (indices_i < n_dofs)
+    if np.any(mask):
+        pos = np.flatnonzero(mask)
+        r_sub = rows[pos]
+        c_sub = indices_i[pos]
+        slots[node_r[pos], (r_sub % 3) * 3 + (c_sub % 3)] = pos.astype(np.int32)
+    return np.ascontiguousarray(slots, dtype=np.int32)
+
+
+def cpu_csr_diag3_inv_sylvester(
+    k_csr: sparse.csr_matrix, slots: np.ndarray
+) -> Tuple[np.ndarray, bool]:
+    """Exact CPU reference mirror of _CSR_DIAG3_INV_CUDA (used for CPU tests and fallback)."""
+    k_c = k_csr.tocsr()
+    data = np.asarray(k_c.data, dtype=np.float64)
+    n_fn = int(slots.shape[0])
+    blks = np.zeros((n_fn, 9), dtype=np.float64)
+    valid = slots >= 0
+    blks[valid] = data[slots[valid]]
+    b = blks.reshape(n_fn, 3, 3)
+    b = 0.5 * (b + np.swapaxes(b, 1, 2))
+    a00, a11, a22 = b[:, 0, 0], b[:, 1, 1], b[:, 2, 2]
+    a01, a02, a12 = b[:, 0, 1], b[:, 0, 2], b[:, 1, 2]
+    c00 = a11 * a22 - a12 * a12
+    c01 = -(a01 * a22 - a12 * a02)
+    c02 = a01 * a12 - a11 * a02
+    c11 = a00 * a22 - a02 * a02
+    c12 = -(a00 * a12 - a01 * a02)
+    c22 = a00 * a11 - a01 * a01
+    det = a00 * c00 + a01 * c01 + a02 * c02
+    ok_all = bool(
+        np.all(np.isfinite(b))
+        and np.all(np.isfinite(det))
+        and np.all(a00 > 0.0)
+        and np.all(c22 > 0.0)
+        and np.all(det > 0.0)
+    )
+    if ok_all:
+        inv_det = 1.0 / det
+        inv = np.empty((n_fn, 3, 3), dtype=np.float64)
+        inv[:, 0, 0] = c00 * inv_det
+        inv[:, 0, 1] = c01 * inv_det
+        inv[:, 0, 2] = c02 * inv_det
+        inv[:, 1, 0] = c01 * inv_det
+        inv[:, 1, 1] = c11 * inv_det
+        inv[:, 1, 2] = c12 * inv_det
+        inv[:, 2, 0] = c02 * inv_det
+        inv[:, 2, 1] = c12 * inv_det
+        inv[:, 2, 2] = c22 * inv_det
+        return np.ascontiguousarray(inv, dtype=np.float64), True
+    if not np.all(np.isfinite(b)):
+        raise ValueError("nonfinite_diagonal_blocks")
+    ev, vecs = np.linalg.eigh(b)
+    if not np.all(np.isfinite(ev)):
+        raise ValueError("nonfinite_diagonal_blocks")
+    lam_max = float(np.max(np.abs(ev))) if ev.size else 1.0
+    ev_fixed = np.maximum(np.abs(ev), 1.0e-6 * max(lam_max, 1.0e-300))
+    b_spd = (vecs * ev_fixed[:, None, :]) @ np.swapaxes(vecs, 1, 2)
+    return np.ascontiguousarray(np.linalg.inv(b_spd), dtype=np.float64), False
+
+
+def pack_tentative_prolongator_blocks(
+    p0: sparse.spmatrix,
+    agg: np.ndarray,
+    col_off: np.ndarray,
+) -> Tuple[np.ndarray, np.ndarray, np.ndarray, int]:
+    """Pack disjoint-aggregate tentative prolongator P0 into dense per-node (n_fn, 3, 6) blocks."""
+    agg_i = np.asarray(agg, dtype=np.int64)
+    col_off_i = np.asarray(col_off, dtype=np.int64)
+    n_fn = int(agg_i.size)
+    if int(p0.shape[0]) != 3 * n_fn:
+        raise ValueError(f"P0 row count {p0.shape[0]} != 3 * n_fn ({3 * n_fn})")
+    node_col_off = np.ascontiguousarray(col_off_i[agg_i], dtype=np.int32)
+    node_col_k = np.ascontiguousarray(col_off_i[agg_i + 1] - col_off_i[agg_i], dtype=np.int32)
+    if n_fn > 0 and (int(node_col_k.min()) < 1 or int(node_col_k.max()) > 6):
+        raise ValueError(f"Expected per-aggregate width in [1, 6], got [{node_col_k.min()}, {node_col_k.max()}]")
+    coo = p0.tocsr().tocoo()
+    nodes = coo.row // 3
+    d_idx = coo.row % 3
+    local_c = coo.col - node_col_off[nodes]
+    if local_c.size > 0 and (np.any(local_c < 0) or np.any(local_c >= node_col_k[nodes])):
+        raise ValueError("prolongator_not_disjoint_block_aggregate")
+    q_node = np.zeros((n_fn, 3, 6), dtype=np.float64)
+    q_node[nodes, d_idx, local_c] = coo.data
+    return np.ascontiguousarray(q_node, dtype=np.float64), node_col_off, node_col_k, int(p0.shape[1])
+
+
+def cpu_galerkin_block_agg(
+    k_csr: sparse.csr_matrix,
+    q_node: np.ndarray,
+    node_col_off: np.ndarray,
+    node_col_k: np.ndarray,
+    nc: int,
+) -> np.ndarray:
+    """Exact CPU reference mirror of _GALERKIN_BLOCK_AGG_CUDA + symmetrization."""
+    k_c = k_csr.tocsr()
+    n_dofs = int(k_c.shape[0])
+    indptr = k_c.indptr
+    indices = k_c.indices
+    data = np.asarray(k_c.data, dtype=np.float64)
+    kc = np.zeros((nc, nc), dtype=np.float64)
+    for r in range(n_dofs):
+        i = r // 3
+        dr = r - 3 * i
+        ci0 = int(node_col_off[i])
+        ki = int(node_col_k[i])
+        qi = q_node[i, dr, :ki]
+        seen: Dict[int, Tuple[int, np.ndarray]] = {}
+        for p in range(int(indptr[r]), int(indptr[r + 1])):
+            val = float(data[p])
+            if val == 0.0:
+                continue
+            c = int(indices[p])
+            j = c // 3
+            dc = c - 3 * j
+            cj0 = int(node_col_off[j])
+            kj = int(node_col_k[j])
+            qj = q_node[j, dc, :kj]
+            entry = seen.get(cj0)
+            if entry is not None:
+                acc_arr = entry[1]
+                acc_arr += val * qj
+            elif len(seen) < 4:
+                seen[cj0] = (kj, (val * qj).copy())
+            else:
+                kc[ci0 : ci0 + ki, cj0 : cj0 + kj] += np.outer(qi * val, qj)
+        for cj0, (kj, acc) in seen.items():
+            kc[ci0 : ci0 + ki, cj0 : cj0 + kj] += np.outer(qi, acc)
+    return np.ascontiguousarray(0.5 * (kc + kc.T), dtype=np.float64)
+
+
+class _DeviceStateHandle:
+    """Opaque device-resident (invt, c1) state handle avoiding per-eval D2H/H2D round-trips."""
+
+    def __init__(self, invt_dev: Any, c1_dev: Any) -> None:
+        self.invt_dev = invt_dev
+        self.c1_dev = c1_dev
+        self._host_cache: Optional[Tuple[np.ndarray, np.ndarray]] = None
+
+    def as_host(self) -> Tuple[np.ndarray, np.ndarray]:
+        if self._host_cache is None:
+            self._host_cache = (self.invt_dev.get(), self.c1_dev.get())
+        return self._host_cache
+
+    def __iter__(self):
+        return iter(self.as_host())
+
+
+class _GpuDiagHandle:
+    """Device-resident 3x3 block-Jacobi inverse handle with Sylvester SPD check metadata."""
+
+    blocks_spd_checked = True
+
+    def __init__(self, d_dev: Any, n_fn: int, all_spd: bool) -> None:
+        self.d_dev = d_dev
+        self.n_fn = int(n_fn)
+        self.shape = (self.n_fn, 3, 3)
+        self.all_spd = bool(all_spd)
+
+
+class _GpuVectorHandle:
+    """Device-resident FP64 vector handle avoiding per-step v_rho host transfers."""
+
+    def __init__(self, v_dev: Any) -> None:
+        self.v_dev = v_dev
+
+
+class _ResidentTangentProxy:
+    """Lightweight tangent proxy keeping CSR K.data resident on GPU (zero K D2H)."""
+
+    def __init__(self, shape: Tuple[int, int], nnz: int, matvec_fn: Callable[[np.ndarray], np.ndarray]) -> None:
+        self.shape = shape
+        self.nnz = int(nnz)
+        self.data = None
+        self._matvec_fn = matvec_fn
+
+    def dot(self, v: np.ndarray) -> np.ndarray:
+        return self._matvec_fn(v)
 
 
 def _sparse_symmetry_ok(mat: sparse.spmatrix, tol: float = 1.0e-12) -> bool:
@@ -490,8 +848,10 @@ class _FusedTangentDevice:
         self.vols = cp.asarray(cache.ref_volumes, dtype=cp.float64)
         self.gg = cp.asarray(cache.dot_GG_vol, dtype=cp.float64)
         self.out = cp.zeros(n, dtype=cp.float64)
-        self.indptr = cp.asarray(csr.indptr, dtype=cp.int32)
-        self.indices = cp.asarray(csr.indices, dtype=cp.int32)
+        self.csr_indptr_cpu = np.ascontiguousarray(csr.indptr, dtype=np.int32)
+        self.csr_indices_cpu = np.ascontiguousarray(csr.indices, dtype=np.int32)
+        self.indptr = cp.asarray(self.csr_indptr_cpu, dtype=cp.int32)
+        self.indices = cp.asarray(self.csr_indices_cpu, dtype=cp.int32)
         self.kernel = cp.RawKernel(_FUSED_TANGENT_CUDA, "assemble", options=("--fmad=false",))
 
     def compute(self, f_inv_t: Any, c1_e: Any, mu: float, lam: float) -> Any:
@@ -587,6 +947,46 @@ class _ResidualDevice:
         force = self.f.get()
         ok = bool(np.isfinite(energy) and np.all(np.isfinite(force)))
         return energy, force, min_j, ok, (self.invt.get(), self.c1.get()) if ok else None
+
+    def evaluate_device_state(
+        self, u_m: np.ndarray, mu: float, lam: float
+    ) -> Tuple[float, np.ndarray, float, bool, Optional[_DeviceStateHandle]]:
+        """Same exact FP64 residual/energy/force evaluation, keeping (invt, c1) strictly on GPU."""
+        cp = self.cp
+        u = np.asarray(u_m, dtype=np.float64).reshape(-1)
+        if u.size != self.nd:
+            raise ValueError(f"wrong state size: {u.size} != {self.nd}")
+        if not np.all(np.isfinite(u)):
+            return float("nan"), np.full(self.nd, np.nan), float("nan"), False, None
+        self.f.fill(0.0)
+        self.kernel(
+            ((self.n + 127) // 128,),
+            (128,),
+            (
+                np.int32(self.n),
+                self.cells,
+                self.g,
+                self.vg,
+                self.vol,
+                cp.asarray(u, dtype=cp.float64),
+                np.float64(mu),
+                np.float64(lam),
+                self.det,
+                self.energy,
+                self.invt,
+                self.c1,
+                self.f,
+            ),
+        )
+        min_j = float(cp.min(self.det))
+        finite = bool(cp.all(cp.isfinite(self.det)))
+        if not finite or min_j <= 0.0:
+            return float("inf"), np.full(self.nd, np.nan), min_j, False, None
+        energy = float(cp.sum(self.energy))
+        force = self.f.get()
+        ok = bool(np.isfinite(energy) and np.all(np.isfinite(force)))
+        handle = _DeviceStateHandle(self.invt.copy(), self.c1.copy()) if ok else None
+        return energy, force, min_j, ok, handle
 
     def close(self) -> None:
         for attr in ("cells", "g", "vg", "vol", "det", "energy", "invt", "c1", "f"):
@@ -715,6 +1115,236 @@ class _ResidentHierarchy:
             setattr(self, attr, None)
 
 
+class _GpuResidentPrecondHierarchy:
+    """Device-resident 2-level FP64 hierarchy with GPU block-aggregate Galerkin & GPU Cholesky.
+
+    Exposes the exact MultilevelHierarchy interface expected by mechanisms.py::_MultilevelLinear
+    while keeping K, 3x3 block-Jacobi D^{-1}, Galerkin K_c, and Cholesky L_chol strictly on GPU.
+    """
+
+    def __init__(
+        self,
+        cp: Any,
+        csr_ctor: Any,
+        solve_triangular: Any,
+        *,
+        dinv_kernel: Any,
+        galerkin_kernel: Any,
+        headroom_bytes: int,
+        n_fn: int,
+        agg: np.ndarray,
+        n_agg: int,
+        radius: int,
+    ) -> None:
+        self.cp = cp
+        self.csr_ctor = csr_ctor
+        self.solve_triangular = solve_triangular
+        self._dinv_kernel = dinv_kernel
+        self._galerkin_kernel = galerkin_kernel
+        self.headroom_bytes = int(headroom_bytes)
+        self._n_fn = int(n_fn)
+        self._grid = ((self._n_fn + 255) // 256,)
+        self._dof_grid = ((3 * self._n_fn + 255) // 256,)
+        self.agg = agg
+        self.n_agg = int(n_agg)
+        self.p0: Optional[sparse.csc_matrix] = None
+        self.p1: Any = None
+        self.kc: Any = None
+        self.kc2: Any = None
+        self.lu_c: Any = None
+        self.lu_c2: Any = None
+        self.a: Any = None
+        self.p: Any = None
+        self.pt: Any = None
+        self.q_node_dev: Any = None
+        self.node_col_off_dev: Any = None
+        self.node_col_k_dev: Any = None
+        self.kc_dense_dev: Any = None
+        self.l_chol: Any = None
+        self.d: Any = None
+        self.rho: float = 2.0
+        self.degree: int = 2
+        self.frac: float = 0.20
+        self.coarse_n: int = 0
+        self.coarse_nnz: int = 0
+        self.coarse_reg_count: int = 0
+        self.smoother = type(
+            "_GpuSmootherMeta",
+            (),
+            {"symmetric": True, "inv_blks": None, "rho_safe": 2.0},
+        )()
+        self.stats = H.HierarchyStats(
+            n_levels=2,
+            n_aggregates=int(n_agg),
+            prolongator_smoothed=False,
+            radius=int(radius),
+        )
+
+    def upload_prolongator(
+        self,
+        p0_cpu: sparse.csc_matrix,
+        col_off: np.ndarray,
+        h_agg: float,
+    ) -> None:
+        cp = self.cp
+        self.p0 = p0_cpu
+        p_csr = p0_cpu.tocsr()
+        p_csr.sort_indices()
+        pt_csr = p0_cpu.T.tocsr()
+        pt_csr.sort_indices()
+        self.p = self.csr_ctor(
+            (
+                cp.asarray(p_csr.data, dtype=cp.float64),
+                cp.asarray(p_csr.indices, dtype=cp.int32),
+                cp.asarray(p_csr.indptr, dtype=cp.int32),
+            ),
+            shape=p_csr.shape,
+        )
+        self.pt = self.csr_ctor(
+            (
+                cp.asarray(pt_csr.data, dtype=cp.float64),
+                cp.asarray(pt_csr.indices, dtype=cp.int32),
+                cp.asarray(pt_csr.indptr, dtype=cp.int32),
+            ),
+            shape=pt_csr.shape,
+        )
+        q_node, node_col_off, node_col_k, nc = pack_tentative_prolongator_blocks(p0_cpu, self.agg, col_off)
+        self.q_node_dev = cp.asarray(q_node, dtype=cp.float64)
+        self.node_col_off_dev = cp.asarray(node_col_off, dtype=cp.int32)
+        self.node_col_k_dev = cp.asarray(node_col_k, dtype=cp.int32)
+        self.coarse_n = int(nc)
+        self.stats.prolongator_nnz = int(p0_cpu.nnz)
+        self.stats.mean_aggregate_scale = float(h_agg)
+
+    def refresh_galerkin_and_cholesky(
+        self,
+        a_dev: Any,
+        k_nnz: int,
+        stats_sink: Optional[Dict[str, Any]] = None,
+    ) -> Tuple[int, int]:
+        cp = self.cp
+        self.a = a_dev
+        nc = int(self.coarse_n)
+        if nc <= 0 or self.q_node_dev is None:
+            raise CudaNumericalError("prolongator_not_uploaded")
+        if nc > COARSE_DENSE_MAX_DOFS:
+            raise CudaOutOfMemoryError(f"coarse_dense_guard:nc={nc}>{COARSE_DENSE_MAX_DOFS}")
+        if self.kc_dense_dev is None or self.kc_dense_dev.shape != (nc, nc):
+            free_b, _ = cp.cuda.runtime.memGetInfo()
+            dense_need = 3 * 8 * nc * nc
+            if int(free_b) < dense_need + self.headroom_bytes:
+                raise CudaOutOfMemoryError(
+                    f"coarse_cholesky_vram_guard:free={free_b},required={dense_need + self.headroom_bytes}"
+                )
+            self.kc_dense_dev = cp.empty((nc, nc), dtype=cp.float64)
+        self.kc_dense_dev.fill(0.0)
+        self._galerkin_kernel(
+            self._dof_grid,
+            (256,),
+            (
+                np.int32(3 * self._n_fn),
+                np.int32(nc),
+                a_dev.indptr,
+                a_dev.indices,
+                a_dev.data,
+                self.q_node_dev,
+                self.node_col_off_dev,
+                self.node_col_k_dev,
+                self.kc_dense_dev,
+            ),
+        )
+        dense = 0.5 * (self.kc_dense_dev + self.kc_dense_dev.T)
+        if not bool(cp.all(cp.isfinite(dense))):
+            raise CudaNumericalError("nonfinite_gpu_coarse_galerkin")
+        self.coarse_nnz = int(cp.count_nonzero(dense).get().item())
+        try:
+            l_chol = cp.linalg.cholesky(dense)
+            if not bool(cp.all(cp.isfinite(l_chol))):
+                raise ValueError("nonfinite_cholesky")
+            self.l_chol = l_chol
+        except Exception:
+            self.coarse_reg_count += 1
+            if stats_sink is not None:
+                stats_sink["coarse_reg_count"] = int(stats_sink.get("coarse_reg_count", 0)) + 1
+            diag_abs = cp.maximum(cp.abs(cp.diag(dense)), 1.0e-8)
+            for eps in (1.0e-6, 1.0e-4, 1.0e-2):
+                try:
+                    reg = dense + cp.diag(eps * diag_abs)
+                    l_try = cp.linalg.cholesky(reg)
+                    if bool(cp.all(cp.isfinite(l_try))):
+                        self.l_chol = l_try
+                        break
+                except Exception:
+                    continue
+            else:
+                raise CudaNumericalError("gpu_coarse_cholesky_failed_even_regularized")
+
+        self.stats.coarse_dofs = int(nc)
+        self.stats.coarsest_dofs = int(nc)
+        self.stats.coarse_nnz = int(self.coarse_nnz)
+        self.stats.coarse_lu_nnz = int(self.coarse_nnz)
+        self.stats.operator_complexity = (float(k_nnz) + float(self.coarse_nnz)) / max(float(k_nnz), 1.0)
+        return self.coarse_n, self.coarse_nnz
+
+    def set_fine_operator(self, _matvec: Any, inv_blks: Any = None, rho_safe: float = 0.0) -> None:
+        if isinstance(inv_blks, _GpuDiagHandle):
+            self.d = inv_blks.d_dev
+            self.smoother.inv_blks = inv_blks
+        elif inv_blks is not None:
+            self.d = self.cp.ascontiguousarray(self.cp.asarray(inv_blks, dtype=self.cp.float64))
+            self.smoother.inv_blks = inv_blks
+        self.rho = float(max(rho_safe, 1.0e-12))
+        self.smoother.rho_safe = self.rho
+
+    def dinv(self, v: Any) -> Any:
+        if self._n_fn <= 0:
+            return v.copy()
+        out = self.cp.empty_like(v)
+        self._dinv_kernel(self._grid, (256,), (np.int32(self._n_fn), self.d, v, out))
+        return out
+
+    def sweep(self, r: Any, x: Any) -> Any:
+        lm = self.rho
+        ln = self.frac * self.rho
+        theta = 0.5 * (lm + ln)
+        delta = 0.5 * (lm - ln)
+        if delta <= 0.0:
+            return x + self.dinv(r - self.a @ x) / max(theta, 1.0e-12)
+        sigma = theta / delta
+        rho = 1.0 / sigma
+        d = self.dinv(r - self.a @ x) / theta
+        x = x + d
+        for _ in range(self.degree - 1):
+            rn = 1.0 / (2.0 * sigma - rho)
+            d = (rn * rho) * d + (2.0 * rn / delta) * self.dinv(r - self.a @ x)
+            x = x + d
+            rho = rn
+        return x
+
+    def apply(self, r: Any) -> Any:
+        if isinstance(r, np.ndarray):
+            return self.apply(self.cp.asarray(r, dtype=self.cp.float64)).get()
+        x = self.sweep(r, self.cp.zeros_like(r))
+        rc = self.pt @ (r - self.a @ x)
+        y = self.solve_triangular(self.l_chol, rc, lower=True)
+        ec = self.solve_triangular(self.l_chol.T, y, lower=False)
+        return self.sweep(r, x + self.p @ ec)
+
+    def close(self) -> None:
+        for attr in (
+            "a",
+            "p",
+            "pt",
+            "q_node_dev",
+            "node_col_off_dev",
+            "node_col_k_dev",
+            "kc_dense_dev",
+            "l_chol",
+            "d",
+        ):
+            setattr(self, attr, None)
+
+
 def _gpu_spectral_power(
     cp: Any,
     a_dev: Any,
@@ -769,6 +1399,7 @@ class CudaSolveSession:
         deadline: float,
         probe: CudaProbeResult,
         headroom_bytes: int = MIN_DEVICE_HEADROOM_BYTES,
+        gpu_variant: str = DEFAULT_GPU_VARIANT,
     ) -> None:
         cp, csr_ctor, solve_triangular = _import_cupy()
         self.cp = cp
@@ -778,6 +1409,8 @@ class CudaSolveSession:
         self.deadline = float(deadline)
         self.headroom_bytes = int(headroom_bytes)
         self.probe = probe
+        self.gpu_variant = validate_gpu_variant(gpu_variant)
+        self._is_resident_precond = self.gpu_variant == GPU_VARIANT_RESIDENT_PRECOND
 
         self._tangent_dev: Optional[_FusedTangentDevice] = None
         self._residual_dev: Optional[_ResidualDevice] = None
@@ -787,13 +1420,33 @@ class CudaSolveSession:
         self._hier_host: Any = None
         self._lu_host: Any = None
         self._resident: Optional[_ResidentHierarchy] = None
+        self._resident_precond_hier: Optional[_GpuResidentPrecondHierarchy] = None
         self._dinv_kernel = self.cp.RawKernel(_DINV3_CUDA, "dinv3", options=("--fmad=false",))
+        self._diag3_kernel: Any = (
+            self.cp.RawKernel(_CSR_DIAG3_INV_CUDA, "csr_diag3_inv", options=("--fmad=false",))
+            if self._is_resident_precond
+            else None
+        )
+        self._galerkin_kernel: Any = (
+            self.cp.RawKernel(_GALERKIN_BLOCK_AGG_CUDA, "galerkin_block_agg_fp64", options=("--fmad=false",))
+            if self._is_resident_precond
+            else None
+        )
+        self._diag_slots_dev: Any = None
+        self._diag_raw_blks_dev: Any = None
+        self._diag_inv_blks_dev: Any = None
+        self._diag_non_spd_flag: Any = None
+        self._diag_n_fn: int = 0
 
         self.stats: Dict[str, Any] = {
-            "variant": GPU_VARIANT_NAME,
+            "variant": self.gpu_variant,
             "gpu_assembly": 0,
             "gpu_residual": 0,
+            "gpu_diag_inv": 0,
+            "gpu_diag_non_spd_repairs": 0,
             "gpu_rho": 0,
+            "gpu_galerkin_build": 0,
+            "gpu_galerkin_refresh": 0,
             "gpu_pcg": 0,
             "gpu_pcg_handoff": 0,
             "gpu_fgmres": 0,
@@ -803,11 +1456,15 @@ class CudaSolveSession:
             "resident_csr_reuse": 0,
             "direct_coarse_uploads": 0,
             "lu_reconstruct_fallbacks": 0,
+            "k_d2h_copies": 0,
+            "state_d2h_copies": 0,
             "gpu_topology_ms": 0.0,
             "gpu_assembly_ms": 0.0,
             "gpu_residual_setup_ms": 0.0,
             "gpu_residual_ms": 0.0,
+            "gpu_diag_inv_ms": 0.0,
             "gpu_rho_ms": 0.0,
+            "gpu_galerkin_ms": 0.0,
             "gpu_build_ms": 0.0,
             "gpu_refresh_ms": 0.0,
             "gpu_pcg_ms": 0.0,
@@ -851,6 +1508,8 @@ class CudaSolveSession:
         return CudaDeviceRuntimeError(f"{stage}:{type(exc).__name__}:{exc}")
 
     def _is_resident_tangent(self, k: Any) -> bool:
+        if isinstance(k, _ResidentTangentProxy):
+            return k is self._khost and self._kdevice is not None
         return (
             k is self._khost
             and self._khost_data is not None
@@ -876,19 +1535,46 @@ class CudaSolveSession:
                         shape=(cache.n_free, cache.n_free),
                         copy=False,
                     )
+                    if session._is_resident_precond:
+                        slots_cpu = build_csr_diag3_slots(d.csr_indptr_cpu, d.csr_indices_cpu, int(cache.n_free))
+                        session._diag_n_fn = int(slots_cpu.shape[0])
+                        session._diag_slots_dev = cp.asarray(slots_cpu, dtype=cp.int32)
+                        session._diag_raw_blks_dev = cp.empty((session._diag_n_fn, 3, 3), dtype=cp.float64)
+                        session._diag_inv_blks_dev = cp.empty((session._diag_n_fn, 3, 3), dtype=cp.float64)
+                        session._diag_non_spd_flag = cp.zeros(1, dtype=cp.int32)
                     cp.cuda.Stream.null.synchronize()
                     session.stats["gpu_topology_ms"] += (time.perf_counter() - t0) * 1000.0
 
                 t1 = time.perf_counter()
                 d = session._tangent_dev
-                f_inv_t, c1_e = state_tuple
-                v_dev = d.compute(
-                    cp.asarray(f_inv_t, dtype=cp.float64),
-                    cp.asarray(c1_e, dtype=cp.float64),
-                    mu,
-                    lam,
-                )
+                if isinstance(state_tuple, _DeviceStateHandle):
+                    invt_dev, c1_dev = state_tuple.invt_dev, state_tuple.c1_dev
+                else:
+                    f_inv_t, c1_e = state_tuple
+                    invt_dev = cp.asarray(f_inv_t, dtype=cp.float64)
+                    c1_dev = cp.asarray(c1_e, dtype=cp.float64)
+                v_dev = d.compute(invt_dev, c1_dev, mu, lam)
+
+                if session._is_resident_precond:
+                    if not bool(cp.all(cp.isfinite(v_dev))):
+                        raise CudaNumericalError("nonfinite_gpu_tangent_matrix")
+                    proxy = _ResidentTangentProxy(
+                        shape=(int(cache.n_free), int(cache.n_free)),
+                        nnz=int(cache.csc_nnz),
+                        matvec_fn=lambda vec: (session._kdevice @ cp.asarray(vec, dtype=cp.float64)).get(),
+                    )
+                    session._khost = proxy
+                    session._khost_data = None
+                    cache._injected_counts["fused_assemble_tangent"] += 1
+                    cache._injected_last_state = state_tuple
+                    cache._injected_last_k = proxy
+                    session.stats["gpu_assembly"] += 1
+                    session.stats["gpu_assembly_ms"] += (time.perf_counter() - t1) * 1000.0
+                    session._record_mem()
+                    return proxy, True
+
                 got = v_dev.get()
+                session.stats["k_d2h_copies"] += 1
                 data = np.empty_like(got)
                 data[d.csr_from_csc] = got
                 if not np.all(np.isfinite(data)):
@@ -915,7 +1601,12 @@ class CudaSolveSession:
                     ts = time.perf_counter()
                     session._residual_dev = _ResidualDevice(session.cp, cache, session.headroom_bytes)
                     session.stats["gpu_residual_setup_ms"] += (time.perf_counter() - ts) * 1000.0
-                ans = session._residual_dev.evaluate(u_m, mu, lam)
+                if session._is_resident_precond:
+                    ans = session._residual_dev.evaluate_device_state(u_m, mu, lam)
+                else:
+                    ans = session._residual_dev.evaluate(u_m, mu, lam)
+                    if ans[3]:
+                        session.stats["state_d2h_copies"] += 1
                 session.stats["gpu_residual"] += 1
                 session.stats["gpu_residual_ms"] += (time.perf_counter() - t0) * 1000.0
                 session._record_mem()
@@ -927,33 +1618,117 @@ class CudaSolveSession:
         cache.energy_and_force_with_state = _evaluate_residual
         return cache
 
+    def gpu_diag_inverse(self, cache: Any, state: Any, mu: float, lam: float) -> Any:
+        """Exact FP64 GPU 3x3 block-Jacobi inverse + Sylvester SPD check directly on resident K."""
+        self._check_deadline("gpu_diag_inv")
+        cp = self.cp
+        t0 = time.perf_counter()
+        try:
+            if self._kdevice is None or self._diag_slots_dev is None or self._diag3_kernel is None:
+                raise CudaRuntimeError("gpu_diag_inv_called_before_tangent_assembly")
+            n_fn = self._diag_n_fn
+            self._diag_non_spd_flag.fill(0)
+            if n_fn > 0:
+                grid = ((n_fn + 255) // 256,)
+                self._diag3_kernel(
+                    grid,
+                    (256,),
+                    (
+                        np.int32(n_fn),
+                        self._kdevice.data,
+                        self._diag_slots_dev,
+                        self._diag_raw_blks_dev,
+                        self._diag_inv_blks_dev,
+                        self._diag_non_spd_flag,
+                    ),
+                )
+            non_spd = int(self._diag_non_spd_flag.get().item()) != 0
+            all_spd = not non_spd
+            if non_spd:
+                self.stats["gpu_diag_non_spd_repairs"] += 1
+                raw_cpu = self._diag_raw_blks_dev.get()
+                if not np.all(np.isfinite(raw_cpu)):
+                    raise CudaNumericalError("nonfinite_gpu_diag_blocks")
+                ev, vecs = np.linalg.eigh(raw_cpu)
+                if not np.all(np.isfinite(ev)):
+                    raise CudaNumericalError("nonfinite_gpu_diag_blocks")
+                lam_max = float(np.max(np.abs(ev))) if ev.size else 1.0
+                ev_fixed = np.maximum(np.abs(ev), 1.0e-6 * max(lam_max, 1.0e-300))
+                b_spd = (vecs * ev_fixed[:, None, :]) @ np.swapaxes(vecs, 1, 2)
+                self._diag_inv_blks_dev = cp.ascontiguousarray(cp.asarray(np.linalg.inv(b_spd), dtype=cp.float64))
+            self.stats["gpu_diag_inv"] += 1
+            self.stats["gpu_diag_inv_ms"] += (time.perf_counter() - t0) * 1000.0
+            self._record_mem()
+            return _GpuDiagHandle(self._diag_inv_blks_dev, n_fn, all_spd)
+        except Exception as exc:
+            raise self._wrap_exc("gpu_diag_inv", exc) from exc
+
     def estimate_spectral_radius(
         self,
         matvec: Any,
-        inv_blks: np.ndarray,
+        inv_blks: Any,
         seed: int = 12345,
         n_iters: int = 15,
-        v0: Optional[np.ndarray] = None,
-    ) -> Tuple[float, np.ndarray]:
+        v0: Optional[Any] = None,
+    ) -> Tuple[float, Any]:
         self._check_deadline("gpu_spectral_radius")
         t0 = time.perf_counter()
         k = getattr(matvec, "__self__", None)
         try:
-            if not sparse.issparse(k):
+            if not (sparse.issparse(k) or self._is_resident_tangent(k)):
                 raise CudaRuntimeError("unsupported_nonsparse_operator_for_gpu_spectral_radius")
             if self._is_resident_tangent(k):
                 a_dev = self._kdevice
             else:
                 a_dev = _to_gpu_csr(self.cp, self.csr_ctor, k)
-            ans = _gpu_spectral_power(
-                self.cp,
-                a_dev,
-                inv_blks,
-                seed=seed,
-                n_iters=n_iters,
-                v0=v0,
-                dinv_kernel=self._dinv_kernel,
-            )
+
+            if isinstance(inv_blks, _GpuDiagHandle):
+                cp = self.cp
+                n_fn = inv_blks.n_fn
+                n = 3 * n_fn
+                if isinstance(v0, _GpuVectorHandle) and v0.v_dev is not None and int(v0.v_dev.size) == n:
+                    x = v0.v_dev
+                    vn = float(cp.linalg.norm(x))
+                    if not math.isfinite(vn) or vn <= 0.0:
+                        v = np.random.default_rng(int(seed)).standard_normal(n)
+                        x = cp.asarray(v / max(float(np.linalg.norm(v)), 1.0e-300), dtype=cp.float64)
+                    else:
+                        x = x / vn
+                else:
+                    if v0 is None:
+                        v = np.random.default_rng(int(seed)).standard_normal(n)
+                    else:
+                        v = np.array(v0, dtype=np.float64, copy=True)
+                    vn = float(np.linalg.norm(v))
+                    if not math.isfinite(vn) or vn <= 0.0:
+                        v = np.random.default_rng(int(seed)).standard_normal(n)
+                        vn = float(np.linalg.norm(v))
+                    x = cp.asarray(v / vn, dtype=cp.float64)
+                d_dev = inv_blks.d_dev
+                w = cp.empty_like(x)
+                grid = ((n_fn + 255) // 256,)
+                rho = 0.0
+                for _ in range(int(n_iters)):
+                    ax = a_dev @ x
+                    if n_fn > 0:
+                        self._dinv_kernel(grid, (256,), (np.int32(n_fn), d_dev, ax, w))
+                    wn = float(cp.linalg.norm(w))
+                    if not math.isfinite(wn) or wn <= 0.0:
+                        rho = 0.0
+                        break
+                    rho = max(rho, wn)
+                    x = w / wn
+                ans: Tuple[float, Any] = (float(rho), _GpuVectorHandle(x))
+            else:
+                ans = _gpu_spectral_power(
+                    self.cp,
+                    a_dev,
+                    inv_blks,
+                    seed=seed,
+                    n_iters=n_iters,
+                    v0=v0.v_dev.get() if isinstance(v0, _GpuVectorHandle) else v0,
+                    dinv_kernel=self._dinv_kernel,
+                )
             self.stats["gpu_rho"] += 1
             self.stats["gpu_rho_ms"] += (time.perf_counter() - t0) * 1000.0
             self._record_mem()
@@ -961,7 +1736,87 @@ class CudaSolveSession:
         except Exception as exc:
             raise self._wrap_exc("gpu_spectral_radius", exc) from exc
 
-    def _prepare_resident_hierarchy(self, h: Any, k: Any) -> Tuple[_ResidentHierarchy, bool]:
+    def build_gpu_hierarchy(
+        self,
+        k_obj: Any,
+        coords_free: np.ndarray,
+        agg: np.ndarray,
+        n_agg: int,
+        inv_blks: Any,
+        rho_safe: float,
+        spd: bool,
+        cfg: Dict[str, Any],
+        ctx: Any,
+    ) -> _GpuResidentPrecondHierarchy:
+        """Build 2-level GPU-resident hierarchy (tentative P0 + GPU block-aggregate Galerkin + Cholesky)."""
+        self._check_deadline("gpu_hierarchy_build")
+        t0 = time.perf_counter()
+        try:
+            if not self._is_resident_tangent(k_obj) or self._kdevice is None:
+                raise CudaRuntimeError("gpu_hierarchy_build_requires_resident_tangent")
+            if bool(cfg.get("prolongator_smoothing", False)) and spd:
+                raise CudaRuntimeError("resident_precond_requires_unsmoothed_tentative_prolongator")
+            p0, _r_blocks, col_off, h_agg = H.build_tentative_prolongator(coords_free, agg, n_agg)
+            if self._resident_precond_hier is None:
+                self._resident_precond_hier = _GpuResidentPrecondHierarchy(
+                    self.cp,
+                    self.csr_ctor,
+                    self.solve_triangular,
+                    dinv_kernel=self._dinv_kernel,
+                    galerkin_kernel=self._galerkin_kernel,
+                    headroom_bytes=self.headroom_bytes,
+                    n_fn=int(coords_free.shape[0]),
+                    agg=agg,
+                    n_agg=int(n_agg),
+                    radius=int(cfg.get("radius", 2)),
+                )
+            h = self._resident_precond_hier
+            h.upload_prolongator(p0, col_off, h_agg)
+            h.refresh_galerkin_and_cholesky(self._kdevice, int(k_obj.nnz), stats_sink=ctx.counters)
+            h.set_fine_operator(k_obj.dot, inv_blks, rho_safe)
+            self.stats["gpu_galerkin_build"] += 1
+            self.stats["gpu_build"] += 1
+            self.stats["resident_csr_reuse"] += 1
+            self.stats["direct_coarse_uploads"] += 1
+            dt_ms = (time.perf_counter() - t0) * 1000.0
+            self.stats["gpu_galerkin_ms"] += dt_ms
+            self.stats["gpu_build_ms"] += dt_ms
+            self._record_mem()
+            return h
+        except Exception as exc:
+            raise self._wrap_exc("gpu_hierarchy_build", exc) from exc
+
+    def refresh_gpu_galerkin(self, h: Any, k_obj: Any, ctx: Any) -> None:
+        """Level-2 refresh: reuse P0 on GPU, recompute exact GPU Galerkin K_c and GPU Cholesky."""
+        self._check_deadline("gpu_galerkin_refresh")
+        t0 = time.perf_counter()
+        try:
+            if not isinstance(h, _GpuResidentPrecondHierarchy) or not self._is_resident_tangent(k_obj):
+                raise CudaRuntimeError("gpu_galerkin_refresh_requires_resident_hierarchy")
+            h.refresh_galerkin_and_cholesky(self._kdevice, int(k_obj.nnz), stats_sink=ctx.counters)
+            self.stats["gpu_galerkin_refresh"] += 1
+            self.stats["gpu_build"] += 1
+            dt_ms = (time.perf_counter() - t0) * 1000.0
+            self.stats["gpu_galerkin_ms"] += dt_ms
+            self.stats["gpu_build_ms"] += dt_ms
+            self._record_mem()
+        except Exception as exc:
+            raise self._wrap_exc("gpu_galerkin_refresh", exc) from exc
+
+    def _prepare_resident_hierarchy(self, h: Any, k: Any) -> Tuple[Any, bool]:
+        if isinstance(h, _GpuResidentPrecondHierarchy):
+            direct_device = self._is_resident_tangent(k)
+            if not direct_device or self._kdevice is None:
+                raise CudaRuntimeError("resident_precond_hierarchy_missing_device_tangent")
+            start = time.perf_counter()
+            h.a = self._kdevice
+            inv_blks = h.smoother.inv_blks
+            if isinstance(inv_blks, _GpuDiagHandle):
+                h.d = inv_blks.d_dev
+            h.rho = float(h.smoother.rho_safe)
+            self.stats["gpu_refresh"] += 1
+            self.stats["gpu_refresh_ms"] += (time.perf_counter() - start) * 1000.0
+            return h, True
         if h.p0 is None:
             raise CudaRuntimeError("missing_prolongator")
         lu = h.lu_c2 if h.p1 is not None and h.lu_c2 is not None else h.lu_c
@@ -1020,7 +1875,8 @@ class CudaSolveSession:
         h = getattr(precond, "__self__", None)
         k = getattr(matvec, "__self__", None)
         try:
-            if x0 is not None or not sparse.issparse(k) or h is None or not hasattr(h, "p0"):
+            is_proxy = isinstance(k, _ResidentTangentProxy) and self._is_resident_tangent(k)
+            if x0 is not None or not (sparse.issparse(k) or is_proxy) or h is None or not hasattr(h, "p0"):
                 raise CudaRuntimeError("unsupported_operator_or_initial_guess_for_gpu_pcg")
             g, _direct = self._prepare_resident_hierarchy(h, k)
             b = cp.asarray(rhs, dtype=cp.float64)
@@ -1076,9 +1932,14 @@ class CudaSolveSession:
                         p = z + (rz2 / rz) * p
                         rz = rz2
 
-            xh = x.get()
-            # Independent CPU true-residual check on the exact tangent (no relaxed gate).
-            true_res = float(np.linalg.norm(matvec(xh) - rhs))
+            if is_proxy:
+                # Exact FP64 true-residual check on the exact assembled resident GPU CSR tangent.
+                true_res = float(cp.linalg.norm(g.a @ x - b))
+                xh = x.get()
+            else:
+                xh = x.get()
+                # Independent CPU true-residual check on the exact tangent (no relaxed gate).
+                true_res = float(np.linalg.norm(matvec(xh) - rhs))
             if not (ok and not non_spd and math.isfinite(true_res) and true_res <= tol):
                 if math.isfinite(true_res) and np.all(np.isfinite(xh)):
                     self.stats["gpu_pcg_handoff"] += 1
@@ -1130,7 +1991,8 @@ class CudaSolveSession:
         h = getattr(precond, "__self__", None)
         k = getattr(matvec, "__self__", None)
         try:
-            if not sparse.issparse(k) or h is None or not hasattr(h, "p0"):
+            is_proxy = isinstance(k, _ResidentTangentProxy) and self._is_resident_tangent(k)
+            if not (sparse.issparse(k) or is_proxy) or h is None or not hasattr(h, "p0"):
                 raise CudaRuntimeError("unsupported_operator_for_gpu_fgmres")
             g, _direct = self._prepare_resident_hierarchy(h, k)
             n = int(len(rhs))
@@ -1219,8 +2081,12 @@ class CudaSolveSession:
                 finally:
                     del v_basis, z_basis
 
-            xh = x.get()
-            true_res = float(np.linalg.norm(matvec(xh) - rhs))
+            if is_proxy:
+                true_res = float(cp.linalg.norm(g.a @ x - b))
+                xh = x.get()
+            else:
+                xh = x.get()
+                true_res = float(np.linalg.norm(matvec(xh) - rhs))
             if not (math.isfinite(true_res) and np.all(np.isfinite(xh))):
                 raise CudaNumericalError("nonfinite_gpu_fgmres_direction")
             ok = bool(ok and true_res <= tol)
@@ -1242,6 +2108,9 @@ class CudaSolveSession:
 
     def close(self) -> None:
         """Release all per-solve device references and reclaim unused pool blocks."""
+        if self._resident_precond_hier is not None:
+            self._resident_precond_hier.close()
+            self._resident_precond_hier = None
         if self._resident is not None:
             self._resident.close()
             self._resident = None
@@ -1251,6 +2120,10 @@ class CudaSolveSession:
         if self._residual_dev is not None:
             self._residual_dev.close()
             self._residual_dev = None
+        self._diag_slots_dev = None
+        self._diag_raw_blks_dev = None
+        self._diag_inv_blks_dev = None
+        self._diag_non_spd_flag = None
         self._kdevice = None
         self._khost = None
         self._khost_data = None
@@ -1304,10 +2177,28 @@ def _run_gpu_multilevel(
     deadline: float,
     probe: CudaProbeResult,
     force_multilevel: bool,
+    gpu_variant: str = DEFAULT_GPU_VARIANT,
+    _resident_precond_min_free_dofs: int = RESIDENT_PRECOND_MIN_FREE_DOFS,
 ) -> Tuple[SolverOutput, Dict[str, Any]]:
     """Run one multilevel solve using explicit per-solve GPU injection (no global patch)."""
     t_start = time.perf_counter()
-    session = CudaSolveSession(settings, deadline=deadline, probe=probe)
+    requested_variant = validate_gpu_variant(gpu_variant)
+    n_free_dofs = int(3 * np.count_nonzero(~np.asarray(problem.clamped_nodes, dtype=np.bool_)))
+    if requested_variant == GPU_VARIANT_RESIDENT_PRECOND and n_free_dofs < int(_resident_precond_min_free_dofs):
+        effective_variant = GPU_VARIANT_NAME
+        dispatch_reason = f"below_min_free_dofs:{n_free_dofs}<{int(_resident_precond_min_free_dofs)}"
+    elif requested_variant == GPU_VARIANT_RESIDENT_PRECOND:
+        effective_variant = GPU_VARIANT_RESIDENT_PRECOND
+        dispatch_reason = f"resident_precond_active:{n_free_dofs}>={int(_resident_precond_min_free_dofs)}"
+    else:
+        effective_variant = GPU_VARIANT_NAME
+        dispatch_reason = "default_spectral_resident"
+
+    session = CudaSolveSession(settings, deadline=deadline, probe=probe, gpu_variant=effective_variant)
+    use_rp = effective_variant == GPU_VARIANT_RESIDENT_PRECOND
+    diag_fn = session.gpu_diag_inverse if use_rp else injected_diag_inverse
+    hier_builder = session.build_gpu_hierarchy if use_rp else None
+    gal_refresher = session.refresh_gpu_galerkin if use_rp else None
     try:
         if method == "adaptive_p1_injected":
             decision = select_route(
@@ -1323,13 +2214,15 @@ def _run_gpu_multilevel(
             out = _solve_v06_impl(
                 problem,
                 settings,
-                method_name=f"{V07_MULTILEVEL_DELEGATE_NAME}_cuda_{GPU_VARIANT_NAME}",
+                method_name=f"{V07_MULTILEVEL_DELEGATE_NAME}_cuda_{effective_variant}",
                 config=cfg,
                 cache_factory=session.cache_factory,
-                diag_inverse=injected_diag_inverse,
+                diag_inverse=diag_fn,
                 spectral_radius=session.estimate_spectral_radius,
                 pcg_solver=session.safeguarded_pcg,
                 fgmres_solver=session.right_fgmres,
+                hierarchy_builder=hier_builder,
+                galerkin_refresher=gal_refresher,
             )
             measured_ms = (time.perf_counter() - t_start) * 1000.0
             total_ms = max(measured_ms, float(out.total_wall_ms))
@@ -1348,7 +2241,10 @@ def _run_gpu_multilevel(
                 for name in ("fused_assemble_tangent", "csc_diag_block_gather")
                 if counts.get(name, 0) > 0
             ]
-            extra["kernel_injection"] = f"per_solve_explicit_cuda_{GPU_VARIANT_NAME}"
+            extra["kernel_injection"] = f"per_solve_explicit_cuda_{effective_variant}"
+            extra["requested_gpu_variant"] = requested_variant
+            extra["effective_gpu_variant"] = effective_variant
+            extra["resident_precond_dispatch_reason"] = dispatch_reason
             out.method = f"{V08_P1_INJECTED_METHOD}_cuda"
             out.extra_meta = extra
             out.setup_ms = float(out.setup_ms) + selector_ms
@@ -1361,16 +2257,21 @@ def _run_gpu_multilevel(
             out = _solve_v06_impl(
                 problem,
                 settings,
-                method_name=f"{FROZEN_V06_CANDIDATE_NAME}_cuda_{GPU_VARIANT_NAME}",
+                method_name=f"{FROZEN_V06_CANDIDATE_NAME}_cuda_{effective_variant}",
                 config=cfg,
                 cache_factory=session.cache_factory,
-                diag_inverse=injected_diag_inverse,
+                diag_inverse=diag_fn,
                 spectral_radius=session.estimate_spectral_radius,
                 pcg_solver=session.safeguarded_pcg,
                 fgmres_solver=session.right_fgmres,
+                hierarchy_builder=hier_builder,
+                galerkin_refresher=gal_refresher,
             )
             extra = dict(out.extra_meta or {})
-            extra["kernel_injection"] = f"per_solve_explicit_cuda_{GPU_VARIANT_NAME}"
+            extra["kernel_injection"] = f"per_solve_explicit_cuda_{effective_variant}"
+            extra["requested_gpu_variant"] = requested_variant
+            extra["effective_gpu_variant"] = effective_variant
+            extra["resident_precond_dispatch_reason"] = dispatch_reason
             out.extra_meta = extra
         else:
             raise CudaUnavailableError(f"cuda_unsupported_for_method:{method}")
@@ -1382,6 +2283,9 @@ def _run_gpu_multilevel(
             out.failure_reason = reason if not out.failure_reason else f"{out.failure_reason};{reason}"
 
         telemetry = dict(session.stats)
+        telemetry["requested_gpu_variant"] = requested_variant
+        telemetry["effective_gpu_variant"] = effective_variant
+        telemetry["resident_precond_dispatch_reason"] = dispatch_reason
         return out, telemetry
     finally:
         session.close()
@@ -1458,15 +2362,30 @@ def solve_with_backend(
     method: str,
     backend: str,
     cpu_runner: Callable[[ExplicitMeshProblem, SolverSettings, str], SolverOutput],
+    gpu_variant: str = DEFAULT_GPU_VARIANT,
     _probe_fn: Optional[Callable[..., CudaProbeResult]] = None,
     _gpu_runner: Optional[Callable[..., Tuple[SolverOutput, Dict[str, Any]]]] = None,
     _rss_fn: Optional[Callable[[], Optional[float]]] = None,
     _auto_min_free_dofs: int = GPU_AUTO_MIN_FREE_DOFS,
+    _resident_precond_min_free_dofs: int = RESIDENT_PRECOND_MIN_FREE_DOFS,
 ) -> SolverOutput:
     """Dispatch a validated problem across ``cpu``, ``cuda``, or conservative ``auto``."""
     backend = validate_backend_name(backend)
+    gpu_variant = validate_gpu_variant(gpu_variant)
     probe_fn = probe_cuda_availability if _probe_fn is None else _probe_fn
-    gpu_runner = _run_gpu_multilevel if _gpu_runner is None else _gpu_runner
+    if _gpu_runner is None:
+
+        def gpu_runner(prob: ExplicitMeshProblem, cfg: SolverSettings, **kw: Any) -> Tuple[SolverOutput, Dict[str, Any]]:
+            return _run_gpu_multilevel(
+                prob,
+                cfg,
+                gpu_variant=gpu_variant,
+                _resident_precond_min_free_dofs=_resident_precond_min_free_dofs,
+                **kw,
+            )
+
+    else:
+        gpu_runner = _gpu_runner
     rss_fn = _current_rss_mib if _rss_fn is None else _rss_fn
 
     if backend == "cpu":

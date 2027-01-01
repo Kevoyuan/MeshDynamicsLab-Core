@@ -115,10 +115,12 @@ class _Ctx:
         settings: SolverSettings,
         cfg: Dict[str, Any],
         *,
-        diag_inverse: Optional[Callable[..., np.ndarray]] = None,
-        spectral_radius: Optional[Callable[..., Tuple[float, np.ndarray]]] = None,
+        diag_inverse: Optional[Callable[..., Any]] = None,
+        spectral_radius: Optional[Callable[..., Tuple[float, Any]]] = None,
         pcg_solver: Optional[Callable[..., Any]] = None,
         fgmres_solver: Optional[Callable[..., Any]] = None,
+        hierarchy_builder: Optional[Callable[..., Any]] = None,
+        galerkin_refresher: Optional[Callable[..., None]] = None,
     ) -> None:
         # Optional per-solve injection points (v0.8 engineering preview / GPU backend).
         # None keeps the frozen CPU behaviour at every call site without global mutation.
@@ -126,6 +128,8 @@ class _Ctx:
         self.spectral_radius = spectral_radius
         self.pcg_solver = pcg_solver
         self.fgmres_solver = fgmres_solver
+        self.hierarchy_builder = hierarchy_builder
+        self.galerkin_refresher = galerkin_refresher
         self.cache = cache
         self.mu = mu
         self.lam = lam
@@ -288,20 +292,34 @@ class _MultilevelLinear:
             raise ValueError(f"unknown smoother {kind}")
 
         t1 = time.perf_counter()
-        self.hier = H.MultilevelHierarchy.build(
-            k_csc,
-            use_coords,
-            self.agg,
-            self.n_agg,
-            inv_blks,
-            smoother_factory=_factory,
-            omega=omega,
-            allow_prolongator_smoothing=bool(self.cfg["prolongator_smoothing"]) and spd,
-            n_c_max=int(self.cfg["coarse_max_dofs"]),
-            radius=int(self.cfg["radius"]),
-            adj_csr=ctx.adj,
-            stats_sink=ctx.counters,
-        )
+        hierarchy_builder = getattr(ctx, "hierarchy_builder", None)
+        if hierarchy_builder is not None:
+            self.hier = hierarchy_builder(
+                k_csc,
+                use_coords,
+                self.agg,
+                self.n_agg,
+                inv_blks,
+                rho_safe,
+                spd,
+                self.cfg,
+                ctx,
+            )
+        else:
+            self.hier = H.MultilevelHierarchy.build(
+                k_csc,
+                use_coords,
+                self.agg,
+                self.n_agg,
+                inv_blks,
+                smoother_factory=_factory,
+                omega=omega,
+                allow_prolongator_smoothing=bool(self.cfg["prolongator_smoothing"]) and spd,
+                n_c_max=int(self.cfg["coarse_max_dofs"]),
+                radius=int(self.cfg["radius"]),
+                adj_csr=ctx.adj,
+                stats_sink=ctx.counters,
+            )
         ctx.timers["setup_hierarchy_ms"] += (time.perf_counter() - t1) * 1000.0
         self.hier.set_fine_operator(k_csc.dot, inv_blks, rho_safe)
         self.coords_at_build = np.array(coords_now, dtype=np.float64, copy=True)
@@ -342,27 +360,31 @@ class _MultilevelLinear:
         ctx = self.ctx
         h = self.hier
         t0 = time.perf_counter()
-        kc = H.galerkin_coarse(k_csc, h.p0)
-        if h.p1 is not None and h.kc2 is not None:
-            kc2 = H.galerkin_coarse(kc, h.p1)
-            lu2, ok2, nnz2 = H.factor_coarse(kc2, ctx.counters)
-            if not ok2:
-                raise RuntimeError("coarsest factorization failed on Galerkin refresh")
-            h.kc2 = kc2
-            h.lu_c2 = lu2
-            h.stats.extra["coarsest_lu_nnz"] = int(nnz2)
-            h.stats.coarse_lu_nnz = int(nnz2)
-            h.stats.coarsest_dofs = int(kc2.shape[0])
+        galerkin_refresher = getattr(ctx, "galerkin_refresher", None)
+        if galerkin_refresher is not None:
+            galerkin_refresher(h, k_csc, ctx)
         else:
-            lu, ok, nnz = H.factor_coarse(kc, ctx.counters)
-            if not ok:
-                raise RuntimeError("coarse factorization failed on Galerkin refresh")
-            h.lu_c = lu
-            h.stats.coarse_lu_nnz = int(nnz)
-            h.stats.coarsest_dofs = int(kc.shape[0])
-        h.kc = kc
-        h.stats.coarse_dofs = int(kc.shape[0])
-        h.stats.coarse_nnz = int(kc.nnz)
+            kc = H.galerkin_coarse(k_csc, h.p0)
+            if h.p1 is not None and h.kc2 is not None:
+                kc2 = H.galerkin_coarse(kc, h.p1)
+                lu2, ok2, nnz2 = H.factor_coarse(kc2, ctx.counters)
+                if not ok2:
+                    raise RuntimeError("coarsest factorization failed on Galerkin refresh")
+                h.kc2 = kc2
+                h.lu_c2 = lu2
+                h.stats.extra["coarsest_lu_nnz"] = int(nnz2)
+                h.stats.coarse_lu_nnz = int(nnz2)
+                h.stats.coarsest_dofs = int(kc2.shape[0])
+            else:
+                lu, ok, nnz = H.factor_coarse(kc, ctx.counters)
+                if not ok:
+                    raise RuntimeError("coarse factorization failed on Galerkin refresh")
+                h.lu_c = lu
+                h.stats.coarse_lu_nnz = int(nnz)
+                h.stats.coarsest_dofs = int(kc.shape[0])
+            h.kc = kc
+            h.stats.coarse_dofs = int(kc.shape[0])
+            h.stats.coarse_nnz = int(kc.nnz)
         ctx.timers["galerkin_ms"] += (time.perf_counter() - t0) * 1000.0
         ctx.counters["coarse_refreshes"] += 1
         self.force_kc = False
@@ -417,12 +439,15 @@ class _MultilevelLinear:
         inv_blks = (
             S.fast_block_jacobi_inv if diag_inverse is None else diag_inverse
         )(cache, state, ctx.mu, ctx.lam)
-        spd = S.blocks_spd_ok(inv_blks)
-        if not spd:
-            try:
-                inv_blks = S.repair_blocks_spd(inv_blks)
-            except Exception:
-                pass
+        if getattr(inv_blks, "blocks_spd_checked", False):
+            spd = bool(inv_blks.all_spd)
+        else:
+            spd = S.blocks_spd_ok(inv_blks)
+            if not spd:
+                try:
+                    inv_blks = S.repair_blocks_spd(inv_blks)
+                except Exception:
+                    pass
         n_it = int(cfg["rho_iters_cold"]) if (need_p or self.v_rho is None) else int(cfg["rho_iters_warm"])
         spectral_fn = getattr(ctx, "spectral_radius", None)
         rho, v = (
@@ -673,10 +698,12 @@ def _solve_v06_impl(
     method_name: str,
     config: Optional[Dict[str, Any]] = None,
     cache_factory: Optional[Callable[[ExplicitMeshProblem], Any]] = None,
-    diag_inverse: Optional[Callable[..., np.ndarray]] = None,
-    spectral_radius: Optional[Callable[..., Tuple[float, np.ndarray]]] = None,
+    diag_inverse: Optional[Callable[..., Any]] = None,
+    spectral_radius: Optional[Callable[..., Tuple[float, Any]]] = None,
     pcg_solver: Optional[Callable[..., Any]] = None,
     fgmres_solver: Optional[Callable[..., Any]] = None,
+    hierarchy_builder: Optional[Callable[..., Any]] = None,
+    galerkin_refresher: Optional[Callable[..., None]] = None,
 ) -> SolverOutput:
     t_total = time.perf_counter()
     cfg = dict(DEFAULT_CONFIG)
@@ -714,6 +741,8 @@ def _solve_v06_impl(
         spectral_radius=spectral_radius,
         pcg_solver=pcg_solver,
         fgmres_solver=fgmres_solver,
+        hierarchy_builder=hierarchy_builder,
+        galerkin_refresher=galerkin_refresher,
     )
     sel = select_regime(cache, cfg, settings)
     if not cfg["regime_selector"]:

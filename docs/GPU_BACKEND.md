@@ -81,7 +81,7 @@ Exact values verified from `artifacts/gpu-overnight-spectral/ledger.jsonl` (2 re
 | Scaling `million` | 1,025,640 | TIMED OUT (2,460 s) | 191.86 s | N/A (CPU timeout) | 247.37 s | N/A (physical pass) |
 
 - **Important scope disclaimer**: The **13.7×** speedup compares the GPU `spectral_resident` backend against MeshDynamicsLab Core's own 2-thread CPU solver on synthetic neo-Hookean coupons. It is **not** a commercial FEM solver benchmark (Abaqus, Ansys, etc.) and is not an industrial certification.
-- **Known limits**: First-order tetrahedra, homogeneous isotropic compressible neo-Hookean static elasticity, whole-node clamping, dead nodal loads; coarse dense Cholesky on GPU is guarded at `<= 4,000` coarse DOFs; NVIDIA CUDA on Windows/Linux only; process RSS watchdog is sampled, not an OS allocation quota.
+- **Known limits**: First-order tetrahedra, homogeneous isotropic compressible neo-Hookean static elasticity, whole-node clamping, dead nodal loads; coarse dense Cholesky on GPU is guarded at `<= 4,000` coarse DOFs; NVIDIA CUDA on Windows/Linux only. The CLI watchdog (`--hard-timeout-s`, `--hard-rss-cap-mib`) requires `psutil` (`guard` extra) for recursive process-tree RSS sampling (root launcher + descendants, reported separately from worker high-water `process_peak_rss_mib`) and process-tree termination; it is a sampled watchdog, not an OS-enforced allocation quota. On timeout-only runs without `psutil`, POSIX uses process-group termination while Windows can only terminate the direct child handle (`tree_termination_policy: "root_only_psutil_unavailable"`, no wrapper-descendant termination claim).
 
 ## Phase 2: Bounded fresh-mesh strong-baseline comparison (separate from Phase 1)
 
@@ -111,7 +111,7 @@ Micro-profiling the production FP64 CUDA backend at 50,400 and 104,652 free DOFs
 
 Two isolated candidates were screened on fresh dev meshes (50,400 and 104,652 free DOFs, 2 interleaved cold repeats each, locked gate `>= 5%` median reduction, no case regression `> 10%`, 100% 13-state independent CPU reference parity):
 
-- **`cand_a_fast_build_dinv`** (self-verified 1-vector `lu.solve(K_c v) ≈ v` + sparse symmetry check to upload unshifted `K_c` directly, falling back to `L@U` reconstruction if shifted, plus exact FP64 `--fmad=false` `dinv3` kernel): **+10.90%** median internal reduction (`+10.63%` worst), **+10.65%** median call-wall reduction, `max_disp <= 1.79e-16`.
+- **`cand_a_fast_build_dinv`** (heuristic 1-vector LU consistency probe `lu.solve(K_c v) ≈ v` + sparse symmetry check to upload unshifted `K_c` directly — a preconditioner-only heuristic, not a mathematical proof, falling back to `L@U` reconstruction if shifted while keeping the exact outer Krylov and independent verification residual gates — plus exact FP64 `--fmad=false` `dinv3` kernel): **+10.90%** median internal reduction (`+10.63%` worst), **+10.65%** median call-wall reduction, `max_disp <= 1.79e-16`.
 - **`cand_b_gpu_cost_refresh`** (`cand_a` + GPU-calibrated Level-2 Galerkin refresh cost multiplier `cost_ref=4.0`, preconditioner refresh schedule only; unchanged equations/tangent/tolerances/drift guards): **+23.98%** median internal reduction (`+22.02%` worst), **+23.05%** median call-wall reduction, `max_disp <= 9.33e-14`.
 
 `cand_b_gpu_cost_refresh` was frozen (`artifacts/phase3-hl/selection-freeze.json`) and evaluated without tuning on 3 disjoint fresh holdout families (2 interleaved cold repeats each, independent 13-state Core CPU reference):

@@ -275,7 +275,13 @@ def _sparse_symmetry_ok(mat: sparse.spmatrix, tol: float = 1.0e-12) -> bool:
 
 
 def _coarse_matches_lu(coarse_mat: sparse.spmatrix, lu: Any, tol: float = 1.0e-9) -> bool:
-    """Self-verifying O(nnz) 1-vector identity check proving SuperLU factored coarse_mat unshifted."""
+    """Fast O(nnz) single-vector heuristic consistency probe for unshifted SuperLU factors.
+
+    This is a preconditioner-only consistency heuristic (not a mathematical proof of matrix
+    identity). Any mismatch falls back to exact ``(lu.L @ lu.U)[perm_r, :][:, perm_c]``
+    reconstruction, while the outer Krylov solver and independent verifier always enforce the
+    exact unshifted tangent residual ``||K x - b||_2 <= tol``.
+    """
     n = int(coarse_mat.shape[0])
     if n == 0:
         return True
@@ -628,9 +634,10 @@ class _ResidentHierarchy:
             self.p1t = None
             self.d1 = None
 
-        # Use the exact symmetric coarse matrix directly when self-verified against SuperLU's
-        # solve (no regularization shift applied); otherwise recover the exact shifted operator
-        # via inverse permutations of L @ U.
+        # Use the exact symmetric coarse matrix directly when the heuristic 1-vector LU
+        # consistency probe passes (indicating no SuperLU regularization shift); otherwise
+        # recover the factored operator via inverse permutations of L @ U. Outer Krylov and
+        # independent verification always enforce the exact unshifted tangent residual gate.
         lu = h.lu_c2 if self.three else h.lu_c
         coarse_candidate = h.kc2 if self.three else h.kc
         direct_coarse_ok = (

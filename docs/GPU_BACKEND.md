@@ -105,6 +105,42 @@ Reference solutions were verified Classical Newton on the 2k–3.1k cases and ve
 
 - **Empirical scope**: On the tested 2k–3.1k free-DOF meshes, Core CPU won on both internal solver time and cold subprocess wall time. On the tested 26k–28k free-DOF meshes, Classical Newton exceeded the 90 s timeout while Core GPU outperformed both tuned PyAMG 5.2.1 and Core CPU on both internal solver time (`3.01×–3.29×` vs PyAMG, `2.55×–2.85×` vs Core CPU) and full cold subprocess wall time (`1.57×–1.67×` vs PyAMG, `1.71×–1.82×` vs Core CPU, even with strict geometry preflight included in Core GPU's `outer_ms`). The `24,000` free-DOF threshold in `backend="auto"` is a conservative routing policy; the intermediate ~4k–24k regime was not benchmarked here.
 
+## Phase 3: Production GPU profiling, HL screening, and disjoint holdouts
+
+Micro-profiling the production FP64 CUDA backend at 50,400 and 104,652 free DOFs (`artifacts/phase3-hl/profile-50k-100k.json`) showed that `gpu_build` consumed 16–18% of total internal solver time (`64.4 ms/call` CPU `L@U` sparse reconstruction + `46.9 ms/call` GPU dense `dense - dense.T` temporary), CuPy's `einsum` in `dinv` was `11.3×` slower than an exact FP64 CUDA 3×3 kernel, and CPU-calibrated `cost_ref=1.0` triggered premature Level-2 Galerkin refreshes on GPU. Previously rejected HL variants (`route`, `sync`, `route_sync`, `inverse` from `artifacts/gpu-overnight-hl/round1-selection.json`) were not repeated.
+
+Two isolated candidates were screened on fresh dev meshes (50,400 and 104,652 free DOFs, 2 interleaved cold repeats each, locked gate `>= 5%` median reduction, no case regression `> 10%`, 100% 13-state independent CPU reference parity):
+
+- **`cand_a_fast_build_dinv`** (self-verified 1-vector `lu.solve(K_c v) ≈ v` + sparse symmetry check to upload unshifted `K_c` directly, falling back to `L@U` reconstruction if shifted, plus exact FP64 `--fmad=false` `dinv3` kernel): **+10.90%** median internal reduction (`+10.63%` worst), **+10.65%** median call-wall reduction, `max_disp <= 1.79e-16`.
+- **`cand_b_gpu_cost_refresh`** (`cand_a` + GPU-calibrated Level-2 Galerkin refresh cost multiplier `cost_ref=4.0`, preconditioner refresh schedule only; unchanged equations/tangent/tolerances/drift guards): **+23.98%** median internal reduction (`+22.02%` worst), **+23.05%** median call-wall reduction, `max_disp <= 9.33e-14`.
+
+`cand_b_gpu_cost_refresh` was frozen (`artifacts/phase3-hl/selection-freeze.json`) and evaluated without tuning on 3 disjoint fresh holdout families (2 interleaved cold repeats each, independent 13-state Core CPU reference):
+
+| Disjoint Holdout | Free DOFs | Core CPU ref (internal) | Frozen GPU (internal / call) | Promoted `cand_b` (internal / call) | Internal reduction | Call-wall reduction | Max rel disp vs CPU ref |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `p3_hold_warped_53k` | 56,448 | 24.43 s | 5.24 s / 5.56 s | **4.41 s / 4.70 s** | **+15.83%** | **+15.41%** | 1.42e-12 |
+| `p3_hold_stepped_65k` | 62,208 | 25.83 s | 5.49 s / 5.80 s | **4.46 s / 4.76 s** | **+18.77%** | **+17.95%** | 1.33e-11 |
+| `p3_hold_taper_112k` | 112,860 | 55.83 s | 9.18 s / 9.52 s | **8.11 s / 8.43 s** | **+11.71%** | **+11.39%** | 1.62e-12 |
+
+All 3 holdout families passed (`+15.83%` median internal / `+15.40%` median call-wall reduction, worst case `+11.71%`), and `cand_b_gpu_cost_refresh` was promoted into `src/meshdynamics/engineering/gpu_backend.py` (CPU config untouched).
+
+## Phase 4: Bounded multi-regime physical verification scan
+
+`scripts/verify_gpu_regime_scan.py` verifies the promoted FP64 CUDA backend across 8 diverse regimes strictly within the existing homogeneous isotropic compressible neo-Hookean static P1 tetrahedral model (no new physical laws claimed; `petsc_hypre: NOT_RUN` as `petsc4py` is not installed). All 8/8 cases passed both independent physical checks and all-state CPU reference parity (`artifacts/phase4-regime-scan/regime-scan-summary.json`):
+
+| Case | Regime (supported neo-Hookean static) | Free DOFs | `E` (Pa) / `nu` | CPU Ref | `min J` | Max `u/diag` | Krylov iters (FGMRES) | Max rel disp vs ref |
+|---|---|---:|---|---|---:|---:|---:|---:|
+| `near_incomp_nu045_taper` | Near-incompressible tapered | 2,940 | 1.2e5 / +0.45 | Newton | 0.956 | 0.443 | 858 (0) | 2.25e-10 |
+| `near_incomp_nu048_stepped` | Extreme near-incompressible stepped | 2,076 | 2.0e5 / +0.48 | Newton | 0.983 | 0.184 | 950 (0) | 3.73e-11 |
+| `auxetic_nu_neg020_delaunay` | Auxetic unstructured Delaunay | 1,521 | 2.5e5 / -0.20 | Newton | 0.885 | 0.299 | 576 (0) | 2.05e-10 |
+| `stiff_20mpa_graded_schedule` | Stiff 20 MPa, 9-state graded path | 2,940 | 2.0e7 / +0.31 | Newton | 0.934 | 0.374 | 458 (0) | 2.46e-11 |
+| `compression_lateral_warped` | Compression+shear, 7-state path | 2,940 | 2.4e5 / +0.33 | Newton | 0.925 | 0.364 | 298 (0) | 9.11e-11 |
+| `slender_high_strain_taper` | Slender large bending | 2,592 | 2.2e5 / +0.30 | Newton | 0.912 | 0.617 | 1,002 (5) | 6.84e-10 |
+| `combined_tension_twist_28k` | 28k warped tension+bending+twist | 28,080 | 3.1e5 / +0.34 | Core CPU | 0.910 | 0.343 | 621 (0) | 1.78e-11 |
+| `near_incomp_nu045_26k_stepped` | 26k near-incompressible stepped | 25,734 | 1.8e5 / +0.45 | Core CPU | 0.933 | 0.295 | 559 (0) | 2.04e-11 |
+
+- **Quantified limits**: Near-incompressibility (`nu=0.48`, `lam/mu=24`) and extreme slender finite bending (`u/diag=0.617`) substantially increase Krylov iterations (950–1,002) and coarse refreshes (22 at `nu=0.48`) or trigger GPU FGMRES handoffs (5 on slender bending), though all 8/8 maintained `<= 6.84e-10` relative displacement agreement across every load state. On the two moderate 26k–28k cases (warm CUDA process), GPU solved in `2.63 s` vs `9.69 s` Core CPU (`3.69×`) and `3.17 s` vs `9.05 s` Core CPU (`2.86×`).
+
 ## Reproducible verification commands
 
 ```powershell
@@ -119,4 +155,7 @@ python -m pytest -o addopts="" -v tests/test_engineering_gpu_parity.py
 
 # 3. Phase 2 strong-baseline comparison
 python scripts/benchmark_gpu_strong_baselines.py --out artifacts/phase2-strong-baselines --profile bounded --repeats 2 --timeout-s 90 --threads 2
+
+# 4. Phase 4 bounded multi-regime physical verification scan
+python scripts/verify_gpu_regime_scan.py --out artifacts/phase4-regime-scan
 ```

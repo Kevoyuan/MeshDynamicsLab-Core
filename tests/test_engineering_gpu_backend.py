@@ -688,3 +688,22 @@ def test_soft_deadline_during_probe_and_post_solve_host_rss_guards(small_problem
     assert out_rss.memory_exceeded is True
     assert out_rss.reported_converged is False
     assert "host_rss_cap_exceeded" in (out_rss.failure_reason or "")
+
+
+def test_sparse_symmetry_and_coarse_lu_self_verification():
+    from scipy import sparse as sp
+    from scipy.sparse.linalg import splu
+
+    a = sp.csc_matrix(np.array([[4.0, -1.0, 0.0], [-1.0, 4.0, -1.0], [0.0, -1.0, 4.0]], dtype=np.float64))
+    assert gb._sparse_symmetry_ok(a) is True
+    lu_exact = splu(a, permc_spec="COLAMD")
+    assert gb._coarse_matches_lu(a, lu_exact) is True
+
+    # Shifted factorization MUST fail the identity check so GPU falls back to L@U reconstruction.
+    a_shifted = (a + sp.diags([1.0e-3, 1.0e-3, 1.0e-3], format="csc")).tocsc()
+    lu_shifted = splu(a_shifted, permc_spec="COLAMD")
+    assert gb._coarse_matches_lu(a, lu_shifted) is False
+
+    # Asymmetric matrix MUST fail sparse symmetry check.
+    asym = sp.csc_matrix(np.array([[4.0, 2.0], [0.0, 4.0]], dtype=np.float64))
+    assert gb._sparse_symmetry_ok(asym) is False

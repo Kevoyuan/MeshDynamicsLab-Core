@@ -32,6 +32,8 @@ from meshdynamics.engineering import (
 
 probe = probe_cuda_availability()
 output = solve_problem(problem, backend="auto")  # "cpu" (default), "cuda", or "auto"
+# Optional experimental GPU-resident preconditioner variant (default gpu_variant="spectral_resident"):
+output_rp = solve_problem(problem, backend="cuda", gpu_variant="resident_precond")
 check = verify_solution(problem, output)
 ```
 
@@ -39,8 +41,11 @@ check = verify_solution(problem, output)
 # Default CPU path (never imports CuPy)
 meshdynamics fem solve --problem problem.npz --out-dir run-cpu --backend cpu
 
-# Explicit FP64 CUDA path (fails closed with exit code 2 if CUDA unavailable or OOM)
+# Explicit FP64 CUDA path (default --gpu-variant spectral_resident; fails closed with exit code 2 if unavailable or OOM)
 meshdynamics fem solve --problem problem.npz --out-dir run-cuda --backend cuda --hard-timeout-s 120 --hard-rss-cap-mib 4096
+
+# Opt-in experimental GPU-resident preconditioner variant (zero K/state D2H, GPU 3x3 block-Jacobi + GPU Galerkin/Cholesky)
+meshdynamics fem solve --problem problem.npz --out-dir run-cuda-rp --backend cuda --gpu-variant resident_precond --hard-timeout-s 120 --hard-rss-cap-mib 4096
 
 # Conservative auto routing (CPU below 24,000 free DOFs; validated CUDA at/above 24,000 free DOFs)
 meshdynamics fem solve --problem problem.npz --out-dir run-auto --backend auto --hard-timeout-s 120 --hard-rss-cap-mib 4096
@@ -145,17 +150,46 @@ All 3 holdout families passed (`+15.83%` median internal / `+15.40%` median call
 
 - **Quantified limits**: Near-incompressibility (`nu=0.48`, `lam/mu=24`) and extreme slender finite bending (`u/diag=0.617`) substantially increase Krylov iterations (950–1,002) and coarse refreshes (22 at `nu=0.48`) or trigger GPU FGMRES handoffs (5 on slender bending), though all 8/8 maintained `<= 6.84e-10` relative displacement agreement across every load state. On the two moderate 26k–28k cases (warm in-process single runs, not cold subprocesses; for parity/regime coverage rather than cold-start benchmark claims), GPU solved in `2.63 s` vs `9.69 s` Core CPU (`3.69×` internal) and `3.17 s` vs `9.05 s` Core CPU (`2.86×` internal).
 
+## Opt-in Experimental GPU Variant (`--gpu-variant resident_precond`)
+
+An opt-in experimental GPU-resident preconditioner variant (`gpu_variant="resident_precond"`; default remains `backend="cpu"` and `gpu_variant="spectral_resident"`) plugs four exact FP64 (`--fmad=false`) primitives directly behind the existing `_MultilevelLinear` controller in `mechanisms.py` without changing the controller policy, forcing terms, equations, tolerances, line search, or verification gate:
+
+1. **Device-resident deformation state & tangent**: keeps `(invt, c1)` and CSR `K.data` on GPU across residual/tangent/Krylov steps (`k_d2h_copies=0`, `state_d2h_copies=0`).
+2. **GPU 3×3 block-Jacobi + exact Sylvester SPD check**: computes exact analytic 3×3 inverses on device; falls back fail-closed to CPU `eigh` preconditioner-only repair on non-SPD blocks and raises `CudaNumericalError` on nonfinite entries.
+3. **Direct GPU block-aggregate Galerkin (`P0^T K P0`)**: writes directly into a dense `(nc, nc)` GPU buffer (zero cuSPARSE SpGEMM workspace; guarded at `nc <= 4,000` with VRAM headroom check).
+4. **GPU dense Cholesky**: factors `K_c` on GPU with preconditioner-only regularized retry (eliminating wasted CPU `splu(K_c)`).
+
+- **Tiny-grid dispatch & telemetry**: Below `RESIDENT_PRECOND_MIN_FREE_DOFS = 2048` free DOFs, `gpu_variant="resident_precond"` transparently delegates to `spectral_resident`. Every CLI `verification.json` records `backend.requested_gpu_variant`, `backend.effective_gpu_variant`, `backend.resident_precond_dispatch_reason`, `backend.active_backend`, `backend.fallback_occurred`, and `backend.fallback_reason`. Explicit `--backend cuda` never silently falls back to CPU; `--backend auto` retains the same budgeted device-fault-only fallback contract.
+
+### Bounded disjoint holdout evaluation (`resident_precond` vs current GPU `spectral_resident`)
+
+Measured on 6 fresh synthetic held-out meshes across 4 topology families (Windows, RTX 4070 SUPER 12 GiB, 2 CPU threads, 3 interleaved isolated subprocess rounds × cold-first and warm-repeat = **72 GPU trials + 3 fresh CPU references = 75 trajectories / 975 physical states**; scrubbed summary: [resident-precond-holdout-summary.json](assets/gpu_backend_v09/resident-precond-holdout-summary.json)). Both variants ran through the **identical public `solve_problem(...)` API path** including identical strict geometry preflight.
+
+- **Independent verification (all 75 trajectories / 975 states passed)**: max relative displacement error **`7.1578e-10`** vs fresh CPU ref (`<= 2.33e-15` on `>50k` vs baseline GPU `spectral_resident`); max nonlinear relative residual **`1.41037e-8`** across all 75 trajectories under the independent physical checker gate (`6.953e-9` across the 72 GPU trials; distinct from the inner linear solver `1e-8` tolerance). **0 measured fallbacks, 0 timeouts**; GPU contention was not detected at pre/post sampled boundaries.
+- **Aggregate `>50k` medians vs baseline GPU `spectral_resident`**: matched `solver_wall_ms` **-39.1% cold / -43.5% warm**; matched full API `call_wall_ms` (inclusive of identical strict geometry preflight on cold runs) **-15.2% cold / -43.4% warm**. No small-grid regression.
+
+| Synthetic Holdout Case | Free DOFs | Cold `solver_wall_ms` (`base -> rp`) | Warm `solver_wall_ms` (`base -> rp`) | Cold API `call_wall_ms` (`base -> rp`) | Warm API `call_wall_ms` (`base -> rp`) | Max Rel Disp Err | GPU Pool (`base -> rp`) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `small_tapered_4k` (CPU ref) | 4,992 | `1.493 -> 1.420 s` (-4.8%) | `1.305 -> 1.146 s` (-12.2%) | `2.207 -> 2.146 s` (-2.8%) | `1.306 -> 1.148 s` (-12.2%) | 6.57e-10 | `18 -> 26 MiB` |
+| `small_delaunay_5k` (CPU ref) | 4,527 | `1.322 -> 1.170 s` (-11.5%) | `1.003 -> 0.905 s` (-9.7%) | `2.023 -> 1.870 s` (-7.5%) | `1.004 -> 0.907 s` (-9.7%) | 7.16e-10 | `17 -> 25 MiB` |
+| `irregular_delaunay_14k` (CPU ref) | 12,369 | `1.955 -> 1.490 s` (-23.8%) | `1.669 -> 1.219 s` (-27.0%) | `3.635 -> 3.166 s` (-12.9%) | `1.671 -> 1.222 s` (-26.9%) | 2.94e-11 | `65 -> 101 MiB` |
+| `holdout_stepped_58k` | 56,961 | `4.349 -> 2.662 s` (-38.8%) | `4.146 -> 2.343 s` (-43.5%) | `10.477 -> 8.804 s` (-16.0%) | `4.151 -> 2.348 s` (-43.4%) | 1.80e-15 | `248 -> 341 MiB` |
+| `holdout_warped_68k` | 65,280 | `4.975 -> 3.026 s` (-39.2%) | `4.800 -> 2.702 s` (-43.7%) | `12.859 -> 10.910 s` (-15.2%) | `4.805 -> 2.708 s` (-43.6%) | 2.33e-15 | `251 -> 346 MiB` |
+| `holdout_tapered_110k` | 109,440 | `8.112 -> 4.943 s` (-39.1%) | `8.129 -> 4.799 s` (-41.0%) | `21.770 -> 18.706 s` (-14.1%) | `8.139 -> 4.808 s` (-40.9%) | 7.49e-16 | `550 -> 770 MiB` |
+
+- **Honest scope**: Baseline is the current GPU `spectral_resident` backend (not CPU, classical Newton, or commercial FEM). At 109,440 free DOFs, GPU memory pool increases from `550` to `770 MiB` (while host RSS drops `1,757 -> 1,598 MiB`). No `>250k` integration claims are made from this bounded holdout.
+
 ## Reproducible verification commands
 
 ```powershell
 # 1. Non-GPU CI-safe test suite (passes without CuPy or a GPU)
 $env:PYTHONPATH="src"
 $env:OMP_NUM_THREADS="2"; $env:OPENBLAS_NUM_THREADS="2"; $env:MKL_NUM_THREADS="2"
-python -m pytest -o addopts="" -q tests/test_engineering_gpu_backend.py tests/test_gpu_strong_baselines.py tests/test_engineering_v08.py tests/test_engineering_quality.py tests/test_engineering_watchdog.py
+python -m pytest -o addopts="" -q tests/test_engineering_gpu_backend.py tests/test_gpu_resident_preconditioner.py tests/test_gpu_strong_baselines.py tests/test_engineering_v08.py tests/test_engineering_quality.py tests/test_engineering_watchdog.py
 
 # 2. Opt-in real CUDA FP64 parity tests against CPU (fresh multi-topology meshes + CLI)
 $env:MESHDYNAMICS_RUN_GPU_TESTS="1"
-python -m pytest -o addopts="" -v tests/test_engineering_gpu_parity.py
+python -m pytest -o addopts="" -v tests/test_engineering_gpu_parity.py tests/test_gpu_resident_preconditioner.py
 
 # 3. Phase 2 strong-baseline comparison (writes local output directory)
 python scripts/benchmark_gpu_strong_baselines.py --out phase2-strong-baselines --profile bounded --repeats 2 --timeout-s 90 --threads 2

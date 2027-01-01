@@ -30,6 +30,10 @@ from .gpu_backend import (
     AUTO_FALLBACK_EXCEPTIONS,
     BACKEND_CHOICES,
     DEFAULT_BACKEND,
+    DEFAULT_GPU_VARIANT,
+    GPU_VARIANT_CHOICES,
+    GPU_VARIANT_RESIDENT_PRECOND,
+    RESIDENT_PRECOND_MIN_FREE_DOFS,
     CudaBackendError,
     CudaDeviceRuntimeError,
     CudaFakeExecutionError,
@@ -42,6 +46,7 @@ from .gpu_backend import (
     probe_cuda_availability,
     solve_with_backend,
     validate_backend_name,
+    validate_gpu_variant,
 )
 
 DEFAULT_METHOD = "adaptive_p1_injected"
@@ -182,13 +187,17 @@ def solve_problem(
     *,
     method: str = DEFAULT_METHOD,
     backend: str = DEFAULT_BACKEND,
+    gpu_variant: str = DEFAULT_GPU_VARIANT,
 ) -> SolverOutput:
     """Solve one explicit mesh problem with the selected entry point and backend.
 
     ``backend`` defaults to ``"cpu"`` (untouched CPU path, zero CuPy import).
+    ``gpu_variant`` defaults to ``"spectral_resident"`` (unchanged baseline GPU backend);
+    ``"resident_precond"`` is an opt-in experimental GPU-resident preconditioner variant.
     """
     cfg = _validate_settings(settings if settings is not None else SolverSettings())
     backend = validate_backend_name(backend)
+    gpu_variant = validate_gpu_variant(gpu_variant)
     entry = solver_entry(method)
     start = time.perf_counter()
     cached = _strict_preflight(problem)
@@ -204,6 +213,7 @@ def solve_problem(
         method=method,
         backend=backend,
         cpu_runner=_cpu_runner,
+        gpu_variant=gpu_variant,
     )
     out.extra_meta = dict(
         out.extra_meta or {},

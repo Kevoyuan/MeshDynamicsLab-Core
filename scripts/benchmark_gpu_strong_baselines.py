@@ -69,6 +69,9 @@ CORE_GPU = "core_gpu_spectral_resident"
 PETSC_HYPRE = "petsc_hypre"
 
 ACTIVE_METHODS: Tuple[str, ...] = (NEWTON, PYAMG, CORE_CPU, CORE_GPU)
+# Strict CPU-only reference preference order (independent of trial execution order).
+# CORE_GPU is NEVER eligible to act as its own reference.
+CPU_REFERENCE_PREFERENCE: Tuple[str, ...] = (NEWTON, PYAMG, CORE_CPU)
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SEED_BASE = 2027050100  # Distinct from published multimesh (2027010200) and Phase 1 tests.
 
@@ -197,10 +200,15 @@ def _run_worker_in_process(method: str, problem_path: Path, out_npz: Path, setti
             raise ValueError(f"Unknown method: {method}")
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
 
-    # For solve_problem, exclude geometry_preflight_ms from solver-only timing so all four
-    # methods share the exact same solver-only boundary (geometry was validated at generation).
+    # Record all three distinct timing boundaries cleanly:
+    # 1. internal_solver_ms: output.total_wall_ms (solver engine + selector only; excludes
+    #    geometry preflight, lazy CuPy import/CUDA probe, and session cleanup).
+    # 2. call_wall_ex_preflight_ms: full solver API call excluding geometry preflight
+    #    (for GPU this honestly includes lazy CuPy import, CUDA probe/init, kernels, copies, cleanup).
+    # 3. worker_call_wall_ms: complete call wall including geometry preflight if invoked.
     preflight_ms = float((output.extra_meta or {}).get("geometry_preflight_ms") or 0.0)
-    solver_only_ms = float(output.total_wall_ms) if output.total_wall_ms > 0.0 else max(0.0, elapsed_ms - preflight_ms)
+    internal_solver_ms = float(output.total_wall_ms)
+    call_wall_ex_preflight_ms = max(0.0, float(elapsed_ms) - preflight_ms)
 
     meta = {
         "method": str(output.method),
@@ -217,7 +225,9 @@ def _run_worker_in_process(method: str, problem_path: Path, out_npz: Path, setti
         "assembly_ms": float(output.assembly_ms),
         "linear_solve_ms": float(output.linear_solve_ms),
         "residual_ls_ms": float(output.residual_ls_ms),
-        "solver_wall_ms": solver_only_ms,
+        "internal_solver_ms": internal_solver_ms,
+        "call_wall_ex_preflight_ms": call_wall_ex_preflight_ms,
+        "solver_wall_ms": internal_solver_ms,
         "worker_call_wall_ms": float(elapsed_ms),
         "preflight_ms": preflight_ms,
         "peak_rss_mib": peak_rss_mib(),
@@ -293,6 +303,9 @@ def invoke_cold_worker(
         if timed_out:
             return {
                 "timed_out": True,
+                "timeout_kind": "hard_subprocess_timeout",
+                "timeout_s": float(settings.timeout_s),
+                "hard_grace_s": float(hard_grace_s),
                 "returncode": rc,
                 "outer_ms": outer_ms,
                 "stderr_tail": stderr_tail,
@@ -311,7 +324,7 @@ def invoke_cold_worker(
                     linear_solve_ms=0.0,
                     residual_ls_ms=0.0,
                     total_wall_ms=outer_ms,
-                    failure_reason=f"hard_subprocess_timeout_after_{settings.timeout_s}s",
+                    failure_reason=f"hard_subprocess_timeout_after_{settings.timeout_s}s_plus_{hard_grace_s}s_grace",
                     timed_out=True,
                 ),
                 "meta": {},
@@ -320,6 +333,9 @@ def invoke_cold_worker(
         if rc != 0 or not out_npz.exists():
             return {
                 "timed_out": False,
+                "timeout_kind": None,
+                "timeout_s": float(settings.timeout_s),
+                "hard_grace_s": float(hard_grace_s),
                 "returncode": rc,
                 "outer_ms": outer_ms,
                 "stderr_tail": stderr_tail,
@@ -348,8 +364,17 @@ def invoke_cold_worker(
             u_raw = z["u_m"].astype(np.float64, copy=True)
             r_raw = z["reaction_forces_n"].astype(np.float64, copy=True)
 
-        solver_ms = float(meta["solver_wall_ms"])
-        post_timeout = solver_ms > float(settings.timeout_s) * 1000.0
+        internal_ms = float(meta.get("internal_solver_ms", meta["solver_wall_ms"]))
+        call_ex_preflight_ms = float(meta.get("call_wall_ex_preflight_ms", internal_ms))
+        timeout_ms = float(settings.timeout_s) * 1000.0
+        post_timeout_internal = internal_ms > timeout_ms
+        post_timeout_call = call_ex_preflight_ms > timeout_ms
+        post_timeout = post_timeout_internal or post_timeout_call
+        timeout_kind = (
+            "internal_solver_timeout"
+            if post_timeout_internal
+            else ("call_wall_timeout" if post_timeout_call else None)
+        )
         output = SolverOutput(
             method=str(meta["method"]),
             reported_converged=bool(meta["reported_converged"]) and not post_timeout,
@@ -364,9 +389,9 @@ def invoke_cold_worker(
             assembly_ms=float(meta["assembly_ms"]),
             linear_solve_ms=float(meta["linear_solve_ms"]),
             residual_ls_ms=float(meta["residual_ls_ms"]),
-            total_wall_ms=solver_ms,
+            total_wall_ms=internal_ms,
             failure_reason=(
-                f"solver_exceeded_timeout:{solver_ms:.1f}ms"
+                f"{timeout_kind}:internal={internal_ms:.1f}ms,call_ex_preflight={call_ex_preflight_ms:.1f}ms>{timeout_ms:.1f}ms"
                 if post_timeout
                 else meta.get("failure_reason")
             ),
@@ -377,12 +402,73 @@ def invoke_cold_worker(
         )
         return {
             "timed_out": output.timed_out,
+            "timeout_kind": timeout_kind or ("solver_reported_timeout" if output.timed_out else None),
+            "timeout_s": float(settings.timeout_s),
+            "hard_grace_s": float(hard_grace_s),
             "returncode": rc,
             "outer_ms": outer_ms,
             "stderr_tail": stderr_tail,
             "output": output,
             "meta": meta,
         }
+
+
+def select_verified_cpu_reference(
+    case_rows: Sequence[Dict[str, Any]],
+) -> Optional[Dict[str, Any]]:
+    """Deterministically choose the highest-priority verified CPU reference row.
+
+    Preference order is strictly NEWTON > PYAMG > CORE_CPU regardless of trial order.
+    CORE_GPU is never eligible, preventing self-reference parity when all CPU baselines fail.
+    """
+    for pref_method in CPU_REFERENCE_PREFERENCE:
+        candidates = [
+            r
+            for r in case_rows
+            if r.get("method") == pref_method
+            and r.get("check", {}).get("passed") is True
+            and r.get("_output_ref") is not None
+            and r["_output_ref"].u_m is not None
+            and r["_output_ref"].reaction_forces_n is not None
+        ]
+        if candidates:
+            candidates.sort(key=lambda r: int(r.get("repeat", 0)))
+            return candidates[0]
+    return None
+
+
+def _is_positive_finite(val: Any) -> bool:
+    return (
+        not isinstance(val, (bool, np.bool_))
+        and isinstance(val, (int, float, np.integer, np.floating))
+        and math.isfinite(float(val))
+        and float(val) > 0.0
+    )
+
+
+def _gpu_row_evidence_valid(row: Dict[str, Any]) -> bool:
+    if row.get("method") != CORE_GPU:
+        return True
+    if row.get("active_backend") != "cuda":
+        return False
+    telem = row.get("gpu_telemetry")
+    if not isinstance(telem, dict):
+        return False
+    iters = row.get("newton_iters")
+    if isinstance(iters, (int, np.integer)) and int(iters) > 0:
+        if int(telem.get("gpu_assembly", 0)) <= 0 or int(telem.get("gpu_residual", 0)) <= 0:
+            return False
+    return True
+
+
+def _reference_valid_for_row(row: Dict[str, Any]) -> bool:
+    ref_m = row.get("reference_method")
+    if ref_m not in CPU_REFERENCE_PREFERENCE:
+        return False
+    if row.get("method") == CORE_GPU and ref_m == CORE_GPU:
+        return False
+    ref_chk = row.get("reference_check")
+    return isinstance(ref_chk, dict) and ref_chk.get("passed") is True
 
 
 def summarize_results(
@@ -392,53 +478,88 @@ def summarize_results(
     methods: Sequence[str] = ACTIVE_METHODS,
     optional_status: Optional[Dict[str, Dict[str, Any]]] = None,
 ) -> List[Dict[str, Any]]:
-    """Aggregate paired verified trials without hiding failures or fabricating speedups."""
+    """Aggregate paired verified trials without hiding failures, duplicates, or self-references."""
     summary: List[Dict[str, Any]] = []
     for case in cases:
         out: Dict[str, Any] = {k: case[k] for k in ("case", "family", "tier", "status")}
         out["dof"] = case.get("dof")
         out["nodes"] = case.get("nodes")
         out["tets"] = case.get("tets")
+        case_rows = [r for r in rows if r.get("case") == case["case"]]
+        ref_methods = sorted(
+            {
+                r.get("reference_method")
+                for r in case_rows
+                if r.get("reference_method") in CPU_REFERENCE_PREFERENCE
+            }
+        )
+        out["reference_method"] = ref_methods[0] if len(ref_methods) == 1 else (ref_methods or None)
+        out["reference_status"] = "verified_cpu_reference" if ref_methods else "NOT_RUN"
         out["methods"] = {}
         for m in methods:
-            rr = [r for r in rows if r["case"] == case["case"] and r["method"] == m]
-            valid = [
-                r
-                for r in rr
-                if r.get("status") == "passed"
-                and r.get("check", {}).get("passed") is True
-                and r.get("reference_check", {}).get("passed") is True
-                and isinstance(r.get("solver_ms"), (int, float))
-                and math.isfinite(float(r["solver_ms"]))
-                and float(r["solver_ms"]) > 0.0
-            ]
+            rr = [r for r in case_rows if r.get("method") == m]
+            repeat_ids = [r.get("repeat") for r in rr]
+            has_valid_repeat_ids = all(
+                not isinstance(x, (bool, np.bool_)) and isinstance(x, (int, np.integer)) for x in repeat_ids
+            )
+            no_duplicates = has_valid_repeat_ids and len(repeat_ids) == len(set(int(x) for x in repeat_ids))
+            physical_valid = [r for r in rr if r.get("check", {}).get("passed") is True]
+            valid = []
+            for r in rr:
+                internal_val = r.get("internal_solver_ms", r.get("solver_ms"))
+                call_val = r.get("call_wall_ex_preflight_ms", internal_val)
+                outer_val = r.get("outer_ms")
+                if (
+                    r.get("status") == "passed"
+                    and r.get("check", {}).get("passed") is True
+                    and _reference_valid_for_row(r)
+                    and _gpu_row_evidence_valid(r)
+                    and _is_positive_finite(internal_val)
+                    and _is_positive_finite(call_val)
+                    and _is_positive_finite(outer_val)
+                ):
+                    valid.append(r)
             complete = (
-                len(rr) == len(valid) == repeats
+                no_duplicates
+                and len(rr) == len(valid) == repeats
                 and sorted(int(r["repeat"]) for r in valid) == list(range(repeats))
             )
             stats: Dict[str, Any] = {
+                "physical_passed": len(physical_valid),
                 "passed": len(valid),
                 "expected": repeats,
                 "attempted": len(rr),
+                "duplicate_rows_detected": not no_duplicates,
                 "complete": complete,
                 "timed_out_count": sum(1 for r in rr if r.get("timed_out")),
             }
             if complete:
-                vals = [float(r["solver_ms"]) for r in valid]
+                internal_vals = [float(r.get("internal_solver_ms", r["solver_ms"])) for r in valid]
+                call_vals = [float(r.get("call_wall_ex_preflight_ms", r.get("internal_solver_ms", r["solver_ms"]))) for r in valid]
+                outer_vals = [float(r["outer_ms"]) for r in valid]
+                verify_vals = [float(r["verify_ms"]) for r in valid if _is_positive_finite(r.get("verify_ms"))]
+                disp_vals = [
+                    float(r["reference_check"]["max_disp_rel_vs_ref"])
+                    for r in valid
+                    if r["reference_check"].get("max_disp_rel_vs_ref") is not None
+                    and math.isfinite(float(r["reference_check"]["max_disp_rel_vs_ref"]))
+                ]
                 stats.update(
-                    median_solver_ms=statistics.median(vals),
-                    min_solver_ms=min(vals),
-                    max_solver_ms=max(vals),
-                    median_outer_ms=statistics.median(float(r["outer_ms"]) for r in valid),
-                    median_verify_ms=statistics.median(float(r["verify_ms"]) for r in valid),
-                    max_disp_rel_vs_ref=max(
-                        float(r["reference_check"]["max_disp_rel_vs_ref"])
-                        for r in valid
-                        if r["reference_check"].get("max_disp_rel_vs_ref") is not None
-                    ),
+                    median_internal_solver_ms=statistics.median(internal_vals),
+                    median_solver_ms=statistics.median(internal_vals),
+                    min_solver_ms=min(internal_vals),
+                    max_solver_ms=max(internal_vals),
+                    median_call_wall_ex_preflight_ms=statistics.median(call_vals),
+                    median_outer_ms=statistics.median(outer_vals),
+                    median_verify_ms=statistics.median(verify_vals) if verify_vals else None,
+                    max_disp_rel_vs_ref=max(disp_vals) if disp_vals else None,
                 )
             elif rr:
-                stats["failures"] = [r.get("failure") for r in rr if r.get("status") != "passed"]
+                stats["failures"] = [
+                    r.get("failure") or r.get("reference_check", {}).get("reason") or r.get("status")
+                    for r in rr
+                    if r not in valid
+                ]
             out["methods"][m] = stats
 
         if optional_status and PETSC_HYPRE in optional_status:
@@ -448,24 +569,35 @@ def summarize_results(
         out["all_active_methods_complete"] = (
             case["status"] == "generated" and all(mm[m]["complete"] for m in methods)
         )
-        # Compute paired speedup ratios ONLY when both methods completed all repeats and passed checks.
+        # Compute matched paired speedup ratios on ALL three timing boundaries ONLY when both
+        # methods completed all repeats with verified CPU reference parity.
         if case["status"] == "generated" and CORE_GPU in mm and mm[CORE_GPU]["complete"]:
-            gpu_med = float(mm[CORE_GPU]["median_solver_ms"])
-            for base_m, key in (
-                (NEWTON, "gpu_speedup_vs_newton"),
-                (PYAMG, "gpu_speedup_vs_pyamg"),
-                (CORE_CPU, "gpu_speedup_vs_core_cpu"),
+            for metric_key, suffix in (
+                ("median_internal_solver_ms", ""),
+                ("median_call_wall_ex_preflight_ms", "_call_wall"),
+                ("median_outer_ms", "_outer"),
             ):
-                if base_m in mm and mm[base_m]["complete"]:
-                    out[key] = float(mm[base_m]["median_solver_ms"]) / gpu_med
+                gpu_med = float(mm[CORE_GPU][metric_key])
+                for base_m, prefix in (
+                    (NEWTON, "gpu_speedup_vs_newton"),
+                    (PYAMG, "gpu_speedup_vs_pyamg"),
+                    (CORE_CPU, "gpu_speedup_vs_core_cpu"),
+                ):
+                    if base_m in mm and mm[base_m]["complete"]:
+                        out[f"{prefix}{suffix}"] = float(mm[base_m][metric_key]) / gpu_med
         if case["status"] == "generated" and CORE_CPU in mm and mm[CORE_CPU]["complete"]:
-            cpu_med = float(mm[CORE_CPU]["median_solver_ms"])
-            for base_m, key in (
-                (NEWTON, "core_cpu_speedup_vs_newton"),
-                (PYAMG, "core_cpu_speedup_vs_pyamg"),
+            for metric_key, suffix in (
+                ("median_internal_solver_ms", ""),
+                ("median_call_wall_ex_preflight_ms", "_call_wall"),
+                ("median_outer_ms", "_outer"),
             ):
-                if base_m in mm and mm[base_m]["complete"]:
-                    out[key] = float(mm[base_m]["median_solver_ms"]) / cpu_med
+                cpu_med = float(mm[CORE_CPU][metric_key])
+                for base_m, prefix in (
+                    (NEWTON, "core_cpu_speedup_vs_newton"),
+                    (PYAMG, "core_cpu_speedup_vs_pyamg"),
+                ):
+                    if base_m in mm and mm[base_m]["complete"]:
+                        out[f"{prefix}{suffix}"] = float(mm[base_m][metric_key]) / cpu_med
         summary.append(out)
     return summary
 
@@ -538,9 +670,14 @@ def run_benchmark(
         "settings": settings.to_dict(),
         "machine": machine_metadata(settings.num_threads),
         "timing_boundaries": {
-            "solver_ms": "Cold-subprocess solver entry call only (excludes disk load, geometry preflight, independent checker, and export; GPU honestly includes lazy CuPy import, CUDA init, topology upload, kernels, copies, and cleanup).",
-            "outer_ms": "Complete cold subprocess wall time.",
-            "verify_ms": "Parent-process independent fresh-NumPy checker (excluded from solver_ms).",
+            "internal_solver_ms": "Solver engine + selector time inside worker (output.total_wall_ms); excludes geometry preflight, lazy CuPy import/CUDA probe, and session cleanup.",
+            "call_wall_ex_preflight_ms": "Full worker solver API call excluding geometry preflight; for GPU this honestly includes lazy CuPy import, CUDA probe/init, kernels, copies, and cleanup.",
+            "outer_ms": "Complete cold subprocess wall time including Python startup, NPZ load, geometry preflight (for solve_problem), solve, and NPZ write.",
+            "verify_ms": "Parent-process independent fresh-NumPy checker (excluded from solver timings).",
+        },
+        "reference_policy": {
+            "cpu_preference_order": list(CPU_REFERENCE_PREFERENCE),
+            "gpu_self_reference_forbidden": True,
         },
         "ordering": "cyclic method order by repeat",
         "cases": cases,
@@ -555,9 +692,8 @@ def run_benchmark(
         prob_path = root / case["input"]
         prob = ExplicitMeshProblem.load_npz(prob_path)
 
-        # Store first verified reference (prefer classical Newton; fall back to Core CPU only if
-        # classical Newton fails/times out, explicitly recording reference_method).
-        ref_bundle: Optional[Dict[str, Any]] = None
+        # Collect all trials first, then select the verified CPU reference deterministically
+        # in strict preference order NEWTON > PYAMG > CORE_CPU (never CORE_GPU).
         case_rows: List[Dict[str, Any]] = []
 
         for rep in range(repeats):
@@ -572,27 +708,23 @@ def run_benchmark(
                     chk = check_general_solution_independently(prob, settings, o)
                 verify_ms = (time.perf_counter() - t_ver) * 1000.0
 
-                if chk.passed and o.u_m is not None and o.reaction_forces_n is not None:
-                    if ref_bundle is None or (m == NEWTON and ref_bundle["method"] != NEWTON):
-                        es, et = compute_independent_energies_general(prob, o.u_m)
-                        ref_bundle = {
-                            "method": m,
-                            "u_m": o.u_m.copy(),
-                            "reaction_forces_n": o.reaction_forces_n.copy(),
-                            "strain_energies_j": es,
-                            "total_energies_j": et,
-                        }
-
                 extra = o.extra_meta or {}
+                wmeta = inv["meta"]
+                internal_ms = float(wmeta.get("internal_solver_ms", o.total_wall_ms))
+                call_ex_preflight_ms = float(wmeta.get("call_wall_ex_preflight_ms", internal_ms))
                 row: Dict[str, Any] = {
                     "case": case["case"],
                     "method": m,
                     "repeat": rep,
                     "input_sha256": case["sha256"],
-                    "solver_ms": o.total_wall_ms,
+                    "internal_solver_ms": internal_ms,
+                    "call_wall_ex_preflight_ms": call_ex_preflight_ms,
+                    "worker_call_wall_ms": wmeta.get("worker_call_wall_ms"),
+                    "preflight_ms": wmeta.get("preflight_ms"),
+                    "solver_ms": internal_ms,
                     "outer_ms": inv["outer_ms"],
                     "verify_ms": verify_ms,
-                    "peak_rss_mib": inv["meta"].get("peak_rss_mib"),
+                    "peak_rss_mib": wmeta.get("peak_rss_mib"),
                     "stages_ms": {
                         "setup": o.setup_ms,
                         "assembly": o.assembly_ms,
@@ -603,9 +735,13 @@ def run_benchmark(
                     "cutbacks": o.total_cutbacks,
                     "line_search_evals": o.total_ls_evals,
                     "timed_out": o.timed_out,
+                    "timeout_kind": inv.get("timeout_kind"),
+                    "timeout_s": inv.get("timeout_s"),
+                    "hard_grace_s": inv.get("hard_grace_s"),
                     "memory_exceeded": o.memory_exceeded,
                     "active_backend": extra.get("active_backend", "cpu"),
                     "gpu_telemetry": extra.get("gpu_telemetry"),
+                    "physical_pass": bool(chk.passed),
                     "check": chk.to_dict(),
                     "failure": o.failure_reason,
                     "returncode": inv["returncode"],
@@ -618,13 +754,27 @@ def run_benchmark(
                     f"rep={rep}",
                     m,
                     "check=" + ("PASS" if chk.passed else "FAIL"),
-                    f"solver_ms={o.total_wall_ms:.1f}",
+                    f"internal_ms={internal_ms:.1f}",
+                    f"call_ms={call_ex_preflight_ms:.1f}",
                     f"outer_ms={inv['outer_ms']:.1f}",
                     o.failure_reason or "",
                     flush=True,
                 )
 
-        # Backfill reference_check consistently against the best verified reference for this case.
+        ref_row = select_verified_cpu_reference(case_rows)
+        ref_bundle: Optional[Dict[str, Any]] = None
+        if ref_row is not None:
+            ref_out: SolverOutput = ref_row["_output_ref"]
+            with threadpool_limits(limits=settings.num_threads):
+                es, et = compute_independent_energies_general(prob, ref_out.u_m)
+            ref_bundle = {
+                "method": str(ref_row["method"]),
+                "u_m": ref_out.u_m.copy(),
+                "reaction_forces_n": ref_out.reaction_forces_n.copy(),
+                "strain_energies_j": es,
+                "total_energies_j": et,
+            }
+
         for row in case_rows:
             o_ok = row.pop("_output_ref")
             if ref_bundle is not None and o_ok is not None:
@@ -639,12 +789,23 @@ def run_benchmark(
                         ref_total_energies_j=ref_bundle["total_energies_j"],
                         require_full_reference=True,
                     )
+                row["reference_status"] = "verified_cpu_reference"
                 row["reference_method"] = ref_bundle["method"]
                 row["reference_check"] = ref_chk.to_dict()
                 row["status"] = "passed" if (row["check"]["passed"] and ref_chk.passed) else "failed"
+            elif ref_bundle is None:
+                row["reference_status"] = "NOT_RUN"
+                row["reference_method"] = None
+                row["reference_check"] = {
+                    "passed": False,
+                    "status": "NOT_RUN",
+                    "reason": "no_verified_cpu_reference",
+                }
+                row["status"] = "unreferenced_physical_pass" if row["physical_pass"] else "failed"
             else:
-                row["reference_method"] = None if ref_bundle is None else ref_bundle["method"]
-                row["reference_check"] = {"passed": False, "reason": "solver_or_reference_failed"}
+                row["reference_status"] = "verified_cpu_reference"
+                row["reference_method"] = ref_bundle["method"]
+                row["reference_check"] = {"passed": False, "reason": "trial_failed_physical_check"}
                 row["status"] = "failed"
             rows.append(row)
 

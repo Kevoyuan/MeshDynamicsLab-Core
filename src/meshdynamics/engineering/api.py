@@ -27,9 +27,13 @@ from ..general_mesh_research.contract import (
     validate_explicit_mesh_problem,
 )
 from .gpu_backend import (
+    AUTO_FALLBACK_EXCEPTIONS,
     BACKEND_CHOICES,
     DEFAULT_BACKEND,
     CudaBackendError,
+    CudaDeviceRuntimeError,
+    CudaFakeExecutionError,
+    CudaNumericalError,
     CudaOutOfMemoryError,
     CudaProbeResult,
     CudaRuntimeError,
@@ -340,6 +344,8 @@ def solution_summary(
             "fallback_reason": extra.get("gpu_fallback_reason"),
             "fallback_policy": extra.get("gpu_fallback_policy"),
             "cuda_probe": extra.get("cuda_probe"),
+            "backend_probe_ms": extra.get("backend_probe_ms"),
+            "backend_call_wall_ms": extra.get("backend_call_wall_ms"),
             "gpu_attempt_wall_ms": extra.get("gpu_attempt_wall_ms"),
             "gpu_remaining_budget_s": extra.get("gpu_remaining_budget_s"),
             "gpu_telemetry": extra.get("gpu_telemetry"),

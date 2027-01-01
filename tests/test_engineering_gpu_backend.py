@@ -333,7 +333,7 @@ def test_auto_runtime_oom_falls_back_to_cpu_with_recorded_reason_and_remaining_b
     assert meta["attempted_backends"] == ["cuda", "cpu"]
     assert meta["gpu_fallback_occurred"] is True
     assert "CudaOutOfMemoryError:device_oom_mid_solve" in meta["gpu_fallback_reason"]
-    assert meta["gpu_fallback_policy"] == "auto_conservative_with_remaining_budget"
+    assert meta["gpu_fallback_policy"] == "auto_defined_device_fault_only_with_remaining_budget"
     assert 0.0 < seen_cpu_timeout["timeout_s"] < SETTINGS.timeout_s
     assert meta["gpu_remaining_budget_s"] == pytest.approx(seen_cpu_timeout["timeout_s"], rel=1e-6)
     _assert_globals_untouched()
@@ -550,3 +550,141 @@ def test_cli_backend_auto_and_guarded_summary_contain_backend_telemetry(tmp_path
 def test_cli_rejects_unknown_backend(tmp_path):
     with pytest.raises(SystemExit):
         fem_cli.main(["solve", "--problem", str(tmp_path / "p.npz"), "--out-dir", str(tmp_path / "r"), "--backend", "tpu"])
+
+
+# --- targeted failure-policy, deadline, and post-solve memory guard tests -----
+
+
+def test_auto_preserves_gpu_numerical_nonconvergence_without_cpu_fallback(small_problem):
+    ok_probe = CudaProbeResult(available=True, reason="ok", free_bytes=8 * 1024**3, total_bytes=12 * 1024**3)
+    cpu_calls = {"count": 0}
+
+    def _spy_cpu(prob, cfg, method):
+        cpu_calls["count"] += 1
+        return _cpu_runner(prob, cfg, method)
+
+    def _nonconv_gpu(prob, _cfg, **_kw):
+        out = _fake_converged(prob, method="v08_p1_injected_cuda")
+        out.reported_converged = False
+        out.failure_reason = "inc_4:line_search_exhausted"
+        return out, {"gpu_assembly": 10, "gpu_residual": 25}
+
+    out = gb.solve_with_backend(
+        small_problem,
+        SETTINGS,
+        method="adaptive_p1_injected",
+        backend="auto",
+        cpu_runner=_spy_cpu,
+        _probe_fn=lambda **_kw: ok_probe,
+        _gpu_runner=_nonconv_gpu,
+        _rss_fn=lambda: 128.0,
+        _auto_min_free_dofs=1,
+    )
+    assert cpu_calls["count"] == 0
+    assert out.reported_converged is False
+    assert out.failure_reason == "inc_4:line_search_exhausted"
+    assert out.extra_meta["active_backend"] == "cuda"
+    assert out.extra_meta["attempted_backends"] == ["cuda"]
+    assert out.extra_meta["gpu_fallback_occurred"] is False
+    assert not verify_solution(small_problem, out, SETTINGS).passed
+
+
+def test_auto_never_masks_numerical_error_or_fake_gpu_execution(small_problem):
+    ok_probe = CudaProbeResult(available=True, reason="ok", free_bytes=8 * 1024**3, total_bytes=12 * 1024**3)
+    cpu_calls = {"count": 0}
+
+    def _spy_cpu(prob, cfg, method):
+        cpu_calls["count"] += 1
+        return _cpu_runner(prob, cfg, method)
+
+    with pytest.raises(gb.CudaNumericalError, match="nonfinite_gpu_tangent_matrix"):
+        gb.solve_with_backend(
+            small_problem,
+            SETTINGS,
+            method="adaptive_p1_injected",
+            backend="auto",
+            cpu_runner=_spy_cpu,
+            _probe_fn=lambda **_kw: ok_probe,
+            _gpu_runner=lambda *_a, **_kw: (_ for _ in ()).throw(
+                gb.CudaNumericalError("nonfinite_gpu_tangent_matrix")
+            ),
+            _rss_fn=lambda: 128.0,
+            _auto_min_free_dofs=1,
+        )
+    assert cpu_calls["count"] == 0
+
+    with pytest.raises(gb.CudaFakeExecutionError, match="cuda_no_gpu_kernels_executed"):
+        gb.solve_with_backend(
+            small_problem,
+            SETTINGS,
+            method="adaptive_p1_injected",
+            backend="auto",
+            cpu_runner=_spy_cpu,
+            _probe_fn=lambda **_kw: ok_probe,
+            _gpu_runner=lambda prob, _cfg, **_kw: (_fake_converged(prob), {"gpu_assembly": 0, "gpu_residual": 0}),
+            _rss_fn=lambda: 128.0,
+            _auto_min_free_dofs=1,
+        )
+    assert cpu_calls["count"] == 0
+
+
+def test_auto_falls_back_on_defined_cuda_device_runtime_fault(small_problem):
+    ok_probe = CudaProbeResult(available=True, reason="ok", free_bytes=8 * 1024**3, total_bytes=12 * 1024**3)
+
+    def _device_fault(*_a, **_kw):
+        raise gb.CudaDeviceRuntimeError("gpu_pcg:CUDARuntimeError:driver_reset")
+
+    out = gb.solve_with_backend(
+        small_problem,
+        SETTINGS,
+        method="adaptive_p1_injected",
+        backend="auto",
+        cpu_runner=_cpu_runner,
+        _probe_fn=lambda **_kw: ok_probe,
+        _gpu_runner=_device_fault,
+        _rss_fn=lambda: 128.0,
+        _auto_min_free_dofs=1,
+    )
+    assert verify_solution(small_problem, out, SETTINGS).passed
+    assert out.extra_meta["active_backend"] == "cpu"
+    assert out.extra_meta["attempted_backends"] == ["cuda", "cpu"]
+    assert out.extra_meta["gpu_fallback_occurred"] is True
+    assert "CudaDeviceRuntimeError" in out.extra_meta["gpu_fallback_reason"]
+
+
+def test_soft_deadline_during_probe_and_post_solve_host_rss_guards(small_problem):
+    tight = dataclasses.replace(SETTINGS, timeout_s=0.02, timeout_penalty_s=120.0)
+
+    def _slow_probe(**_kw):
+        time.sleep(0.03)
+        return CudaProbeResult(available=True, reason="ok", free_bytes=8 * 1024**3, total_bytes=12 * 1024**3)
+
+    out_cuda = gb.solve_with_backend(
+        small_problem,
+        tight,
+        method="adaptive_p1_injected",
+        backend="cuda",
+        cpu_runner=_cpu_runner,
+        _probe_fn=_slow_probe,
+        _gpu_runner=lambda *_a, **_kw: (_ for _ in ()).throw(AssertionError("must not launch after probe timeout")),
+        _rss_fn=lambda: 128.0,
+    )
+    assert out_cuda.timed_out is True and out_cuda.reported_converged is False
+    assert "gpu_timeout_during_probe" in (out_cuda.failure_reason or "")
+
+    # Post-solve host RSS cap enforcement on explicit CUDA.
+    ok_probe = CudaProbeResult(available=True, reason="ok", free_bytes=8 * 1024**3, total_bytes=12 * 1024**3)
+    rss_seq = iter([128.0, SETTINGS.memory_cap_mb + 256.0])
+    out_rss = gb.solve_with_backend(
+        small_problem,
+        SETTINGS,
+        method="adaptive_p1_injected",
+        backend="cuda",
+        cpu_runner=_cpu_runner,
+        _probe_fn=lambda **_kw: ok_probe,
+        _gpu_runner=lambda prob, _cfg, **_kw: (_fake_converged(prob), {"gpu_assembly": 5, "gpu_residual": 6}),
+        _rss_fn=lambda: next(rss_seq),
+    )
+    assert out_rss.memory_exceeded is True
+    assert out_rss.reported_converged is False
+    assert "host_rss_cap_exceeded" in (out_rss.failure_reason or "")

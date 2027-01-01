@@ -9,11 +9,15 @@ independent fresh-NumPy checker. Neither performs any certification.
 """
 
 from .api import (
+    AUTO_FALLBACK_EXCEPTIONS,
     BACKEND_CHOICES,
     DEFAULT_BACKEND,
     DEFAULT_METHOD,
     SOLVER_METHODS,
     CudaBackendError,
+    CudaDeviceRuntimeError,
+    CudaFakeExecutionError,
+    CudaNumericalError,
     CudaOutOfMemoryError,
     CudaProbeResult,
     CudaRuntimeError,
@@ -28,11 +32,15 @@ from .api import (
 )
 
 __all__ = [
+    "AUTO_FALLBACK_EXCEPTIONS",
     "BACKEND_CHOICES",
     "DEFAULT_BACKEND",
     "DEFAULT_METHOD",
     "SOLVER_METHODS",
     "CudaBackendError",
+    "CudaDeviceRuntimeError",
+    "CudaFakeExecutionError",
+    "CudaNumericalError",
     "CudaOutOfMemoryError",
     "CudaProbeResult",
     "CudaRuntimeError",

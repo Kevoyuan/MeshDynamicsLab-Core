@@ -71,11 +71,28 @@ class CudaOutOfMemoryError(CudaBackendError):
 
 
 class CudaRuntimeError(CudaBackendError):
-    """Raised when a GPU kernel, transfer, or numerical validity check fails."""
+    """Base error for GPU runtime, numerical, or execution-integrity failures."""
+
+
+class CudaDeviceRuntimeError(CudaRuntimeError):
+    """Raised when a CUDA/CuPy driver, kernel-launch, or library runtime fault occurs."""
+
+
+class CudaNumericalError(CudaRuntimeError):
+    """Raised on nonfinite GPU operator/direction or symmetry violation (never masked by fallback)."""
+
+
+class CudaFakeExecutionError(CudaRuntimeError):
+    """Raised when a GPU solve completes with iterations but zero real GPU kernel calls."""
 
 
 class CudaTimeoutError(CudaBackendError):
     """Raised when the per-solve wall-time budget expires during GPU execution."""
+
+
+# Only defined device/memory runtime faults may trigger auto CPU fallback (never numerical
+# non-convergence, nonfinite numerical errors, timeouts, or missing GPU kernel execution).
+AUTO_FALLBACK_EXCEPTIONS = (CudaOutOfMemoryError, CudaDeviceRuntimeError)
 
 
 @dataclass(frozen=True)
@@ -570,7 +587,7 @@ class _ResidentHierarchy:
         norm_dense = float(cp.linalg.norm(dense))
         asym = float(cp.linalg.norm(dense - dense.T) / max(norm_dense, 1.0e-300))
         if not math.isfinite(asym) or asym > 1.0e-12:
-            raise CudaRuntimeError(f"coarse_symmetry_violation:{asym}")
+            raise CudaNumericalError(f"coarse_symmetry_violation:{asym}")
         self.l_chol = cp.linalg.cholesky(dense)
         cp.cuda.Stream.null.synchronize()
 
@@ -737,7 +754,7 @@ class CudaSolveSession:
             return exc
         if _is_oom_exception(exc, self.cp):
             return CudaOutOfMemoryError(f"{stage}:{type(exc).__name__}:{exc}")
-        return CudaRuntimeError(f"{stage}:{type(exc).__name__}:{exc}")
+        return CudaDeviceRuntimeError(f"{stage}:{type(exc).__name__}:{exc}")
 
     def _is_resident_tangent(self, k: Any) -> bool:
         return (
@@ -781,7 +798,7 @@ class CudaSolveSession:
                 data = np.empty_like(got)
                 data[d.csr_from_csc] = got
                 if not np.all(np.isfinite(data)):
-                    raise CudaRuntimeError("nonfinite_gpu_tangent_matrix")
+                    raise CudaNumericalError("nonfinite_gpu_tangent_matrix")
                 k = cache.k_csc
                 k.data = data
                 session._khost = k
@@ -970,7 +987,7 @@ class CudaSolveSession:
                         residual_history=hist,
                         aborted_reason=why or "maxiter_or_true_gate",
                     )
-                raise CudaRuntimeError("nonfinite_gpu_pcg_direction")
+                raise CudaNumericalError("nonfinite_gpu_pcg_direction")
 
             self.stats["gpu_pcg"] += 1
             self.stats["gpu_pcg_ms"] += (time.perf_counter() - t0) * 1000.0
@@ -1098,7 +1115,7 @@ class CudaSolveSession:
             xh = x.get()
             true_res = float(np.linalg.norm(matvec(xh) - rhs))
             if not (math.isfinite(true_res) and np.all(np.isfinite(xh))):
-                raise CudaRuntimeError("nonfinite_gpu_fgmres_direction")
+                raise CudaNumericalError("nonfinite_gpu_fgmres_direction")
             ok = bool(ok and true_res <= tol)
             self.stats["gpu_fgmres"] += 1
             self.stats["gpu_fgmres_converged"] += int(ok)
@@ -1275,6 +1292,8 @@ def _attach_backend_meta(
     gpu_telemetry: Optional[Dict[str, Any]] = None,
     gpu_attempt_wall_ms: Optional[float] = None,
     gpu_remaining_budget_s: Optional[float] = None,
+    backend_probe_ms: Optional[float] = None,
+    backend_call_wall_ms: Optional[float] = None,
 ) -> SolverOutput:
     extra = dict(out.extra_meta or {})
     extra["requested_backend"] = requested_backend
@@ -1292,8 +1311,35 @@ def _attach_backend_meta(
         extra["gpu_attempt_wall_ms"] = float(gpu_attempt_wall_ms)
     if gpu_remaining_budget_s is not None:
         extra["gpu_remaining_budget_s"] = float(gpu_remaining_budget_s)
+    if backend_probe_ms is not None:
+        extra["backend_probe_ms"] = float(backend_probe_ms)
+    if backend_call_wall_ms is not None:
+        extra["backend_call_wall_ms"] = float(backend_call_wall_ms)
     out.extra_meta = extra
     return out
+
+
+def _apply_post_solve_resource_guards(
+    out: SolverOutput,
+    *,
+    t_start: float,
+    settings: SolverSettings,
+    rss_fn: Callable[[], Optional[float]],
+) -> float:
+    """Enforce soft wall-time and host RSS caps across the full backend call."""
+    call_wall_ms = (time.perf_counter() - t_start) * 1000.0
+    if call_wall_ms > float(settings.timeout_s) * 1000.0 and not bool(out.timed_out):
+        out.timed_out = True
+        out.reported_converged = False
+        reason = f"backend_timeout_exceeded:{call_wall_ms:.1f}ms>{float(settings.timeout_s) * 1000.0:.1f}ms"
+        out.failure_reason = reason if not out.failure_reason else f"{out.failure_reason};{reason}"
+    rss_after = rss_fn()
+    if rss_after is not None and rss_after > float(settings.memory_cap_mb) and not bool(out.memory_exceeded):
+        out.memory_exceeded = True
+        out.reported_converged = False
+        reason = f"host_rss_cap_exceeded:{rss_after:.1f}MiB>{float(settings.memory_cap_mb):.1f}MiB"
+        out.failure_reason = reason if not out.failure_reason else f"{out.failure_reason};{reason}"
+    return call_wall_ms
 
 
 def solve_with_backend(
@@ -1337,20 +1383,48 @@ def solve_with_backend(
             raise CudaUnavailableError(
                 f"cuda_unsupported_for_method:{method};supported={list(GPU_SUPPORTED_METHODS)}"
             )
+        t_start = time.perf_counter()
+        deadline = t_start + float(settings.timeout_s)
         probe = probe_fn(required_bytes=est_bytes, headroom_bytes=MIN_DEVICE_HEADROOM_BYTES)
+        probe_ms = (time.perf_counter() - t_start) * 1000.0
         if not probe.available:
             if "insufficient_free_memory" in probe.reason:
                 raise CudaOutOfMemoryError(probe.reason)
             raise CudaUnavailableError(probe.reason)
 
+        if time.perf_counter() > deadline:
+            elapsed_ms = (time.perf_counter() - t_start) * 1000.0
+            return _attach_backend_meta(
+                _failed_output(
+                    problem,
+                    method_name=f"{method}_cuda",
+                    failure_reason=f"gpu_timeout_during_probe:{elapsed_ms:.1f}ms",
+                    timed_out=True,
+                    wall_ms=elapsed_ms,
+                ),
+                requested_backend="cuda",
+                active_backend="cuda",
+                attempted_backends=["cuda"],
+                route_reason="explicit_cuda_timeout",
+                fallback_occurred=False,
+                fallback_reason=None,
+                fallback_policy="explicit_cuda_no_fallback",
+                probe=probe,
+                gpu_attempt_wall_ms=elapsed_ms,
+                backend_probe_ms=probe_ms,
+                backend_call_wall_ms=elapsed_ms,
+            )
+
         rss_now = rss_fn()
         if rss_now is not None and rss_now > float(settings.memory_cap_mb):
+            elapsed_ms = (time.perf_counter() - t_start) * 1000.0
             return _attach_backend_meta(
                 _failed_output(
                     problem,
                     method_name=f"{method}_cuda",
                     failure_reason=f"host_rss_cap_exceeded:{rss_now:.1f}MiB>{settings.memory_cap_mb:.1f}MiB",
                     memory_exceeded=True,
+                    wall_ms=elapsed_ms,
                 ),
                 requested_backend="cuda",
                 active_backend="cuda",
@@ -1360,10 +1434,10 @@ def solve_with_backend(
                 fallback_reason=None,
                 fallback_policy="explicit_cuda_no_fallback",
                 probe=probe,
+                backend_probe_ms=probe_ms,
+                backend_call_wall_ms=elapsed_ms,
             )
 
-        t_start = time.perf_counter()
-        deadline = t_start + float(settings.timeout_s)
         try:
             out, gpu_telemetry = gpu_runner(
                 problem,
@@ -1392,6 +1466,8 @@ def solve_with_backend(
                 fallback_policy="explicit_cuda_no_fallback",
                 probe=probe,
                 gpu_attempt_wall_ms=elapsed_ms,
+                backend_probe_ms=probe_ms,
+                backend_call_wall_ms=elapsed_ms,
             )
 
         # No fake GPU claim: explicit CUDA solves with nonzero iterations must execute real GPU kernels.
@@ -1400,11 +1476,12 @@ def solve_with_backend(
             and out.total_iters > 0
             and (int(gpu_telemetry.get("gpu_assembly", 0)) <= 0 or int(gpu_telemetry.get("gpu_residual", 0)) <= 0)
         ):
-            raise CudaRuntimeError(
+            raise CudaFakeExecutionError(
                 f"cuda_no_gpu_kernels_executed:assembly={gpu_telemetry.get('gpu_assembly', 0)},"
                 f"residual={gpu_telemetry.get('gpu_residual', 0)}"
             )
 
+        call_wall_ms = _apply_post_solve_resource_guards(out, t_start=t_start, settings=settings, rss_fn=rss_fn)
         return _attach_backend_meta(
             out,
             requested_backend="cuda",
@@ -1416,10 +1493,13 @@ def solve_with_backend(
             fallback_policy="explicit_cuda_no_fallback",
             probe=probe,
             gpu_telemetry=gpu_telemetry,
+            backend_probe_ms=probe_ms,
+            backend_call_wall_ms=call_wall_ms,
         )
 
-    # backend == "auto": deterministic, conservatively validated routing with budgeted CPU fallback.
-    fallback_policy = "auto_conservative_with_remaining_budget"
+    # backend == "auto": deterministic, conservatively validated routing with budgeted CPU fallback
+    # restricted strictly to AUTO_FALLBACK_EXCEPTIONS (OOM / CUDA device runtime faults).
+    fallback_policy = "auto_defined_device_fault_only_with_remaining_budget"
     if method not in GPU_SUPPORTED_METHODS:
         out = cpu_runner(problem, settings, method)
         return _attach_backend_meta(
@@ -1446,9 +1526,40 @@ def solve_with_backend(
             fallback_policy=fallback_policy,
         )
 
+    t_start = time.perf_counter()
+    deadline = t_start + float(settings.timeout_s)
     probe = probe_fn(required_bytes=est_bytes, headroom_bytes=MIN_DEVICE_HEADROOM_BYTES)
+    probe_ms = (time.perf_counter() - t_start) * 1000.0
     if not probe.available:
-        out = cpu_runner(problem, settings, method)
+        elapsed_s = time.perf_counter() - t_start
+        remaining_s = float(settings.timeout_s) - elapsed_s
+        if remaining_s <= 0.0:
+            return _attach_backend_meta(
+                _failed_output(
+                    problem,
+                    method_name=f"{method}_auto",
+                    failure_reason=f"auto_timeout_during_probe:{probe_ms:.1f}ms",
+                    timed_out=True,
+                    wall_ms=probe_ms,
+                ),
+                requested_backend="auto",
+                active_backend="cpu",
+                attempted_backends=["cpu"],
+                route_reason=f"auto_cpu_cuda_preflight_declined_timeout:{probe.reason}",
+                fallback_occurred=False,
+                fallback_reason="timeout_budget_exhausted",
+                fallback_policy=fallback_policy,
+                probe=probe,
+                backend_probe_ms=probe_ms,
+                backend_call_wall_ms=probe_ms,
+            )
+        cpu_cfg = dataclasses.replace(
+            settings,
+            timeout_s=float(remaining_s),
+            timeout_penalty_s=float(max(remaining_s, float(settings.timeout_penalty_s))),
+        )
+        out = cpu_runner(problem, cpu_cfg, method)
+        call_wall_ms = _apply_post_solve_resource_guards(out, t_start=t_start, settings=settings, rss_fn=rss_fn)
         return _attach_backend_meta(
             out,
             requested_backend="auto",
@@ -1459,10 +1570,57 @@ def solve_with_backend(
             fallback_reason=None,
             fallback_policy=fallback_policy,
             probe=probe,
+            backend_probe_ms=probe_ms,
+            backend_call_wall_ms=call_wall_ms,
         )
 
-    t_start = time.perf_counter()
-    deadline = t_start + float(settings.timeout_s)
+    if time.perf_counter() > deadline:
+        elapsed_ms = (time.perf_counter() - t_start) * 1000.0
+        return _attach_backend_meta(
+            _failed_output(
+                problem,
+                method_name=f"{method}_cuda",
+                failure_reason=f"gpu_timeout_during_probe:{elapsed_ms:.1f}ms",
+                timed_out=True,
+                wall_ms=elapsed_ms,
+            ),
+            requested_backend="auto",
+            active_backend="cuda",
+            attempted_backends=["cuda"],
+            route_reason="auto_cuda_timeout_no_fallback",
+            fallback_occurred=False,
+            fallback_reason="timeout_budget_exhausted",
+            fallback_policy=fallback_policy,
+            probe=probe,
+            gpu_attempt_wall_ms=elapsed_ms,
+            gpu_remaining_budget_s=0.0,
+            backend_probe_ms=probe_ms,
+            backend_call_wall_ms=elapsed_ms,
+        )
+
+    rss_pre = rss_fn()
+    if rss_pre is not None and rss_pre > float(settings.memory_cap_mb):
+        elapsed_ms = (time.perf_counter() - t_start) * 1000.0
+        return _attach_backend_meta(
+            _failed_output(
+                problem,
+                method_name=f"{method}_cuda",
+                failure_reason=f"host_rss_cap_exceeded:{rss_pre:.1f}MiB>{settings.memory_cap_mb:.1f}MiB",
+                memory_exceeded=True,
+                wall_ms=elapsed_ms,
+            ),
+            requested_backend="auto",
+            active_backend="cuda",
+            attempted_backends=["cuda"],
+            route_reason="auto_cuda_host_rss_exceeded",
+            fallback_occurred=False,
+            fallback_reason=None,
+            fallback_policy=fallback_policy,
+            probe=probe,
+            backend_probe_ms=probe_ms,
+            backend_call_wall_ms=elapsed_ms,
+        )
+
     try:
         out, gpu_telemetry = gpu_runner(
             problem,
@@ -1477,7 +1635,9 @@ def solve_with_backend(
             and out.total_iters > 0
             and (int(gpu_telemetry.get("gpu_assembly", 0)) <= 0 or int(gpu_telemetry.get("gpu_residual", 0)) <= 0)
         ):
-            raise CudaRuntimeError("cuda_no_gpu_kernels_executed")
+            raise CudaFakeExecutionError("cuda_no_gpu_kernels_executed")
+        # Preserve GPU numerical non-convergence honestly (never silently mask with CPU fallback).
+        call_wall_ms = _apply_post_solve_resource_guards(out, t_start=t_start, settings=settings, rss_fn=rss_fn)
         return _attach_backend_meta(
             out,
             requested_backend="auto",
@@ -1489,6 +1649,8 @@ def solve_with_backend(
             fallback_policy=fallback_policy,
             probe=probe,
             gpu_telemetry=gpu_telemetry,
+            backend_probe_ms=probe_ms,
+            backend_call_wall_ms=call_wall_ms,
         )
     except CudaTimeoutError as exc:
         elapsed_ms = (time.perf_counter() - t_start) * 1000.0
@@ -1510,8 +1672,13 @@ def solve_with_backend(
             probe=probe,
             gpu_attempt_wall_ms=elapsed_ms,
             gpu_remaining_budget_s=0.0,
+            backend_probe_ms=probe_ms,
+            backend_call_wall_ms=elapsed_ms,
         )
-    except CudaBackendError as exc:
+    except (CudaNumericalError, CudaFakeExecutionError):
+        # Never mask numerical non-finiteness or missing GPU kernel execution with CPU fallback.
+        raise
+    except AUTO_FALLBACK_EXCEPTIONS as exc:
         elapsed_s = time.perf_counter() - t_start
         gpu_attempt_ms = elapsed_s * 1000.0
         remaining_s = float(settings.timeout_s) - elapsed_s
@@ -1541,6 +1708,8 @@ def solve_with_backend(
                 probe=probe,
                 gpu_attempt_wall_ms=gpu_attempt_ms,
                 gpu_remaining_budget_s=max(0.0, remaining_s),
+                backend_probe_ms=probe_ms,
+                backend_call_wall_ms=gpu_attempt_ms,
             )
 
         if remaining_s <= 0.0 or remaining_s < min_needed_s:
@@ -1565,6 +1734,8 @@ def solve_with_backend(
                 probe=probe,
                 gpu_attempt_wall_ms=gpu_attempt_ms,
                 gpu_remaining_budget_s=max(0.0, remaining_s),
+                backend_probe_ms=probe_ms,
+                backend_call_wall_ms=gpu_attempt_ms,
             )
 
         cpu_settings = dataclasses.replace(
@@ -1575,11 +1746,7 @@ def solve_with_backend(
         cpu_out = cpu_runner(problem, cpu_settings, method)
         total_ms = max((time.perf_counter() - t_start) * 1000.0, gpu_attempt_ms + float(cpu_out.total_wall_ms))
         cpu_out.total_wall_ms = total_ms
-        if total_ms > float(settings.timeout_s) * 1000.0 and not bool(cpu_out.timed_out):
-            cpu_out.timed_out = True
-            cpu_out.reported_converged = False
-            reason = f"auto_fallback_timeout_exceeded:{total_ms:.1f}ms"
-            cpu_out.failure_reason = reason if not cpu_out.failure_reason else f"{cpu_out.failure_reason};{reason}"
+        call_wall_ms = _apply_post_solve_resource_guards(cpu_out, t_start=t_start, settings=settings, rss_fn=rss_fn)
 
         return _attach_backend_meta(
             cpu_out,
@@ -1593,4 +1760,6 @@ def solve_with_backend(
             probe=probe,
             gpu_attempt_wall_ms=gpu_attempt_ms,
             gpu_remaining_budget_s=remaining_s,
+            backend_probe_ms=probe_ms,
+            backend_call_wall_ms=call_wall_ms,
         )

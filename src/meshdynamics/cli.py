@@ -24,6 +24,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     from .engineering.cli import add_fem_subparser
 
     add_fem_subparser(sub)
+    from .explainable_hl import add_hl_subparser
+    add_hl_subparser(sub)
 
     p_gen = sub.add_parser("generate", help="Generate synthetic linear CST tetra FEM dataset.")
     p_gen.add_argument("--config", required=True, help="Path to JSON experiment config.")
@@ -77,6 +79,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_nrep.add_argument("--plots-dir", default="docs/assets/nonlinear_v03")
 
     args = parser.parse_args(argv)
+
+    if args.command == "hl":
+        from .explainable_hl import run_hl
+        return run_hl(args)
 
     if args.command == "fem":
         from .engineering.cli import run_fem

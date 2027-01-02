@@ -17,7 +17,7 @@ from ..general_mesh_research.contract import (
     ExplicitMeshProblem, MeshContractError, SolverOutput,
     compute_signed_tet_volumes, sha256_file,
 )
-from .api import _strict_preflight, verify_solution
+from .api import DEFAULT_GEOMETRY, _strict_preflight, geometry_preflight_mode, verify_solution
 
 LENGTH_UNITS = {"m": 1.0, "cm": 0.01, "mm": 0.001}
 
@@ -39,7 +39,7 @@ def _exterior_face_keys(tets):
 
 def read_gmsh_problem(
     path: Path, *, length_unit: str, clamp: str, load: str, force_n: Sequence[float],
-    young_pa: float, poisson: float, load_states: int = 13,
+    young_pa: float, poisson: float, load_states: int = 13, geometry: str = DEFAULT_GEOMETRY,
 ) -> Tuple[ExplicitMeshProblem, Dict]:
     """Read Gmsh P1 tetrahedra and named physical triangle surfaces without guessing units."""
     if length_unit not in LENGTH_UNITS:
@@ -161,8 +161,9 @@ def read_gmsh_problem(
         raise ValueError("integrated force mismatch")
     problem = ExplicitMeshProblem(coords, tets, mask, forces, young_pa, poisson,
                                   tuple(np.linspace(0.0, 1.0, load_states)))
-    _strict_preflight(problem)
+    _strict_preflight(problem, geometry=geometry)
     return problem, {
+        "geometry_preflight_mode": geometry_preflight_mode(problem, geometry),
         "msh_version": version, "source_length_unit": length_unit,
         "orientation_flips": flips, "clamp_surface": clamp, "load_surface": load,
         "clamped_nodes": int(mask.sum()), "load_face_count": len(area),
@@ -200,7 +201,7 @@ def cell_stress_fields(problem: ExplicitMeshProblem, u: np.ndarray) -> Dict[str,
     return fields
 
 
-def write_vtu(path: Path, problem: ExplicitMeshProblem, output: SolverOutput, *, state: int) -> str:
+def write_vtu(path: Path, problem: ExplicitMeshProblem, output: SolverOutput, *, state: int, geometry: str = DEFAULT_GEOMETRY) -> str:
     """Write independently verified state on reference coordinates; Warp By Vector in ParaView."""
     path = Path(path)
     if path.suffix.lower() != ".vtu":
@@ -209,7 +210,7 @@ def write_vtu(path: Path, problem: ExplicitMeshProblem, output: SolverOutput, *,
         raise FileExistsError("refusing to overwrite existing VTU")
     if not isinstance(state, int) or isinstance(state, bool) or not 0 <= state < len(problem.load_schedule):
         raise ValueError("state index outside load schedule")
-    check = verify_solution(problem, output)
+    check = verify_solution(problem, output, geometry=geometry)
     if not check.passed:
         raise ValueError(f"independent_solution_check_failed: {check.reasons}")
     meshio = _meshio()

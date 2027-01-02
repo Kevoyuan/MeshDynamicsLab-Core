@@ -49,6 +49,8 @@ from .gpu_backend import (
     validate_gpu_variant,
 )
 
+GEOMETRY_CHOICES = ("portable", "native")
+DEFAULT_GEOMETRY = "portable"
 DEFAULT_METHOD = "adaptive_p1_injected"
 SOLVER_METHODS = ("adaptive_p1_injected", "adaptive_p0", "v05_direct", "v06_multilevel")
 
@@ -67,10 +69,10 @@ _PREFLIGHT_MAX = 8
 SOLUTION_SCHEMA = "meshdynamics.solution.v1"
 
 
-def _problem_fingerprint(problem: ExplicitMeshProblem) -> str:
+def _problem_fingerprint(problem: ExplicitMeshProblem, mode: str = "sphere") -> str:
     if type(problem) is not ExplicitMeshProblem:
         raise MeshContractError("Expected an immutable ExplicitMeshProblem")
-    h = hashlib.sha256(_PREFLIGHT_POLICY)
+    h = hashlib.sha256(_PREFLIGHT_POLICY + b"\0" + mode.encode("ascii"))
     for arr in (problem.coordinates_m, problem.tetra_cells, problem.clamped_nodes,
                 problem.nodal_peak_forces_n, np.asarray(problem.load_schedule, dtype=np.float64),
                 np.asarray([problem.youngs_modulus_pa, problem.poissons_ratio], dtype=np.float64)):
@@ -79,15 +81,27 @@ def _problem_fingerprint(problem: ExplicitMeshProblem) -> str:
     return h.hexdigest()
 
 
-def _strict_preflight(problem: ExplicitMeshProblem) -> bool:
-    key = _problem_fingerprint(problem)
+def geometry_preflight_mode(problem: ExplicitMeshProblem, geometry: str = DEFAULT_GEOMETRY) -> str:
+    """Explicit experimental native path; portable remains default."""
+    if geometry not in GEOMETRY_CHOICES:
+        raise ValueError(f"unknown geometry preflight: {geometry!r}")
+    if type(problem) is not ExplicitMeshProblem:
+        raise MeshContractError("Expected an immutable ExplicitMeshProblem")
+    large = problem.tetra_cells.ndim == 2 and problem.tetra_cells.shape[0] >= 2048
+    if not large:
+        return "sphere"
+    return "native_resource_mesh_scoped" if geometry == "native" else "sphere_batched"
+
+
+def _strict_preflight(problem: ExplicitMeshProblem, *, geometry: str = DEFAULT_GEOMETRY) -> bool:
+    mode = geometry_preflight_mode(problem, geometry)
+    key = _problem_fingerprint(problem, mode)
     with _PREFLIGHT_LOCK:
         if key in _PREFLIGHT_CACHE:
             _PREFLIGHT_CACHE.move_to_end(key)
             return True
     # Amortize vectorization only once there is at least one full 2,048-tet batch.
     # Small meshes retain the original path; numerical and geometric predicates are identical.
-    mode = "sphere_batched" if problem.tetra_cells.ndim == 2 and problem.tetra_cells.shape[0] >= 2048 else "sphere"
     validate_explicit_mesh_problem(problem, check_geometric_intersections=True,
                                    geometry_broadphase=mode)
     with _PREFLIGHT_LOCK:
@@ -188,6 +202,7 @@ def solve_problem(
     method: str = DEFAULT_METHOD,
     backend: str = DEFAULT_BACKEND,
     gpu_variant: str = DEFAULT_GPU_VARIANT,
+    geometry: str = DEFAULT_GEOMETRY,
 ) -> SolverOutput:
     """Solve one explicit mesh problem with the selected entry point and backend.
 
@@ -200,7 +215,8 @@ def solve_problem(
     gpu_variant = validate_gpu_variant(gpu_variant)
     entry = solver_entry(method)
     start = time.perf_counter()
-    cached = _strict_preflight(problem)
+    mode = geometry_preflight_mode(problem, geometry)
+    cached = _strict_preflight(problem, geometry=geometry)
     preflight_ms = (time.perf_counter() - start) * 1000
 
     def _cpu_runner(prob: ExplicitMeshProblem, run_cfg: SolverSettings, req_method: str) -> SolverOutput:
@@ -219,6 +235,8 @@ def solve_problem(
         out.extra_meta or {},
         geometry_preflight_ms=preflight_ms,
         geometry_preflight_cache_hit=cached,
+        geometry_preflight_mode=mode,
+        requested_geometry=geometry,
         requested_method=method,
     )
     if method == "adaptive_p0":
@@ -233,13 +251,14 @@ def verify_solution(
     problem: ExplicitMeshProblem,
     output: SolverOutput,
     settings: Optional[SolverSettings] = None,
+    *, geometry: str = DEFAULT_GEOMETRY,
 ) -> CheckResult:
     """Run the independent fresh-NumPy checker on a solver output."""
     cfg = _validate_settings(settings if settings is not None else SolverSettings())
     try:
-        _strict_preflight(problem)
+        _strict_preflight(problem, geometry=geometry)
         _validate_output(problem, output)
-    except (MeshContractError, ValueError) as exc:
+    except (MeshContractError, ValueError, RuntimeError, OSError) as exc:
         return _failed_check(f"invalid_public_contract:{exc}")
     # The complete geometric gate above is already bound to these immutable physical inputs.
     # The historical checker still independently recomputes all numerical state checks.
@@ -344,6 +363,8 @@ def solution_summary(
             "p1_kernel_calls": extra.get("p1_kernel_calls", {}),
             "geometry_preflight_ms": extra.get("geometry_preflight_ms"),
             "geometry_preflight_cache_hit": extra.get("geometry_preflight_cache_hit"),
+            "geometry_preflight_mode": extra.get("geometry_preflight_mode"),
+            "requested_geometry": extra.get("requested_geometry"),
         },
         "backend": {
             "requested_backend": extra.get("requested_backend", DEFAULT_BACKEND),

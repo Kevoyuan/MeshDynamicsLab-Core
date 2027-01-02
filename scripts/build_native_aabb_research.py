@@ -10,6 +10,8 @@ out=src.parent.parent/("_native_aabb"+suffix)
 flags=["-O3","-std=c++17","-fno-fast-math","-ffp-contract=off"]
 if system=="Darwin":flags+=["-dynamiclib","-fPIC"]
 elif system=="Linux":flags+=["-shared","-fPIC","-fvisibility=hidden"]
-else:flags+=["-shared","-static-libgcc","-static-libstdc++"]
+# Windows MinGW POSIX builds also link winpthread; a fully static compiler
+# runtime avoids an unresolved libwinpthread-1.dll at ctypes LoadLibrary.
+else:flags+=["-shared","-static","-static-libgcc","-static-libstdc++"]
 subprocess.run([os.environ.get("CXX","g++"),*flags,str(src),"-o",str(out)],check=True)
 print(out)

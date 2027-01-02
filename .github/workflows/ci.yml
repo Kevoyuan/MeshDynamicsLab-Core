@@ -93,8 +93,12 @@ jobs:
           $dll = "src/meshdynamics/general_mesh_research/_native_aabb.dll"
           Get-Item $dll
           $objdump = (g++ -print-prog-name=objdump)
-          & $objdump -p $dll | Select-String "DLL Name:"
+          $imports = & $objdump -p $dll
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $names = $imports | Select-String "DLL Name:"
+          $names
+          if (-not $names) { throw "No DLL imports were inspected" }
+          if ($names -match "libwinpthread|libstdc\+\+|libgcc_s") { throw "Unexpected dynamic MinGW runtime dependency" }
       - name: Native ABI loading smoke
         run: python -c "from meshdynamics.general_mesh_research.native_aabb import _load_native; assert _load_native().md_aabb_abi() == 1"
       - name: Independent geometry, engineering and XHL tests

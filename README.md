@@ -6,6 +6,10 @@ A deterministic nonlinear finite-element engineering preview with **explainable 
 
 [![Engineering CI](https://github.com/Kevoyuan/MeshDynamicsLab-Core/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Kevoyuan/MeshDynamicsLab-Core/actions/workflows/ci.yml)
 
+![Engineering preview: verified end-to-end FEM workflow and paired explainable heuristic learning pilot](docs/assets/native_xhl_preview/engineering-preview.png)
+
+*Measured synthetic workloads; the native-vs-portable and paired-agent comparisons have different baselines. Both agents passed one of two task gates.*
+
 ## Quick start
 
 Python 3.9+ (Linux and Windows tested). Install the optional mesh and process watchdog extensions:
@@ -52,6 +56,10 @@ The C++17 BVH, exact topology reuse, and size-scoped memory layout accelerate st
 - **3.88× geometry-only speedup** on a synthetic 323,640 free-DOF mesh (65.79 → 16.95 s) for the accepted round-1 face-reuse candidate vs the original portable path; median 4.26× across four target meshes. [Round-3 evaluation](docs/HL_NIGHT_ROUND3.md).
 - **19.4% additional median peak RSS reduction** across three fresh large meshes for the final scoped mesh-direct layout vs the previously accepted resource route, with 4.8% median time reduction. [Round-6 acceptance](docs/HL_BVH_LAYOUT_ROUND6.md).
 - **24/24 matched complete CLI workflows passed** on Windows and Linux; displacement and reaction arrays agreed exactly between native and portable modes on each platform. For the 7,776 free-DOF coupon, native vs portable median full-workflow time was 11.80 vs 13.60 s (Linux) and 7.13 vs 9.23 s (Windows). These are separate comparisons, not cumulative speedups.
+
+![Large-mesh native BVH memory and performance, rounds 5–6](docs/assets/native_xhl_preview/native-layout-round6.png)
+
+*Historical research snapshot, before the integration and final CI. For the earlier large-mesh timing and rejected candidates, see the [rounds 1–4 report](docs/assets/native_xhl_preview/resource-routing-round4.png).*
 
 Build the optional native library in an editable source checkout with a GCC-compatible C++17 toolchain:
 

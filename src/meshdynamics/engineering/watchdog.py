@@ -413,6 +413,7 @@ def guarded_solve(args, fail, emit):
         for flag, value in (
             ("--backend", getattr(args, "backend", None)),
             ("--gpu-variant", getattr(args, "gpu_variant", None)),
+            ("--geometry", getattr(args, "geometry", None)),
             ("--timeout-s", args.timeout_s),
             ("--memory-cap-mb", args.memory_cap_mb),
             ("--threads", args.threads),

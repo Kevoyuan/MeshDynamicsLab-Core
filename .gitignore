@@ -19,3 +19,6 @@ dist/
 
 # Exact benign synthetic locked public benchmark inputs.
 !fixtures/public-multimesh-v09/inputs/*.npz
+
+# Explicit local native builds (never commit platform binaries).
+/src/meshdynamics/general_mesh_research/_native_aabb.*

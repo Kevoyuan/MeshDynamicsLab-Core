@@ -31,6 +31,9 @@ from .api import (
     BACKEND_CHOICES,
     DEFAULT_BACKEND,
     DEFAULT_GPU_VARIANT,
+    DEFAULT_GEOMETRY,
+    GEOMETRY_CHOICES,
+    geometry_preflight_mode,
     DEFAULT_METHOD,
     GPU_VARIANT_CHOICES,
     PREVIEW_NOTE,
@@ -206,6 +209,8 @@ def _cmd_solve(args: argparse.Namespace) -> int:
     except ValueError as exc:
         return _fail(f"invalid_limits:{exc}")
 
+    geometry = getattr(args, "geometry", DEFAULT_GEOMETRY)
+    geometry_kw = {} if geometry == DEFAULT_GEOMETRY else {"geometry": geometry}
     backend = getattr(args, "backend", DEFAULT_BACKEND)
     try:
         gpu_variant = validate_gpu_variant(getattr(args, "gpu_variant", DEFAULT_GPU_VARIANT))
@@ -214,12 +219,12 @@ def _cmd_solve(args: argparse.Namespace) -> int:
     try:
         with _thread_limits(settings.num_threads):
             if backend == DEFAULT_BACKEND and gpu_variant == DEFAULT_GPU_VARIANT:
-                output = solve_problem(problem, settings, method=args.method)
+                output = solve_problem(problem, settings, method=args.method, **geometry_kw)
             elif gpu_variant == DEFAULT_GPU_VARIANT:
-                output = solve_problem(problem, settings, method=args.method, backend=backend)
+                output = solve_problem(problem, settings, method=args.method, backend=backend, **geometry_kw)
             else:
                 output = solve_problem(
-                    problem, settings, method=args.method, backend=backend, gpu_variant=gpu_variant
+                    problem, settings, method=args.method, backend=backend, gpu_variant=gpu_variant, **geometry_kw
                 )
     except CudaBackendError as exc:
         return _fail(
@@ -232,7 +237,7 @@ def _cmd_solve(args: argparse.Namespace) -> int:
         return _fail(f"solve_raised:{type(exc).__name__}:{exc}", method=args.method)
 
     check_start = time.perf_counter()
-    check = verify_solution(problem, output, settings)
+    check = verify_solution(problem, output, settings, geometry=getattr(args, "geometry", DEFAULT_GEOMETRY))
     check_ms = (time.perf_counter() - check_start) * 1000
 
     try:
@@ -311,7 +316,7 @@ def _cmd_import_msh(args):
                 problem, meta = read_gmsh_problem(
                     snapshot, length_unit=args.length_unit, clamp=args.clamp,
                     load=args.load, force_n=args.force_n, young_pa=args.young_pa,
-                    poisson=args.poisson, load_states=args.load_states)
+                    poisson=args.poisson, load_states=args.load_states, geometry=getattr(args, "geometry", DEFAULT_GEOMETRY))
             generated = Path(tmp) / "problem.npz"
             digest = problem.save_npz(generated)
             if sha256_file(source) != source_digest:
@@ -338,7 +343,7 @@ def _cmd_export_vtu(args):
         with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
             staged = Path(tmp)/"state.vtu"
             with redirect_stdout(sys.stderr), _thread_limits(2):
-                digest = write_vtu(staged, problem, output, state=state)
+                digest = write_vtu(staged, problem, output, state=state, geometry=getattr(args, "geometry", DEFAULT_GEOMETRY))
             if sha256_file(args.problem) != problem_digest or sha256_file(args.solution) != solution_digest:
                 return _fail("input_changed_during_vtu_export")
             os.link(staged, target)
@@ -347,7 +352,7 @@ def _cmd_export_vtu(args):
     _emit({"status": "passed", "path": str(target), "sha256": digest,
            "problem_sha256": problem_digest, "solution_sha256": solution_digest,
            "state": state, "load_multiplier": problem.load_schedule[state],
-           "geometry": "reference_coordinates_m", "note": PREVIEW_NOTE})
+           "geometry": "reference_coordinates_m", "geometry_preflight_mode": geometry_preflight_mode(problem, getattr(args, "geometry", DEFAULT_GEOMETRY)), "note": PREVIEW_NOTE})
     return EXIT_OK
 
 def _cmd_verify(args: argparse.Namespace) -> int:
@@ -363,7 +368,7 @@ def _cmd_verify(args: argparse.Namespace) -> int:
         return _fail(f"invalid_solution:{type(exc).__name__}:{exc}", solution=str(args.solution))
     output = _output_from_bound_values(values)
     settings = SolverSettings()
-    check = verify_solution(problem, output, settings)
+    check = verify_solution(problem, output, settings, geometry=getattr(args, "geometry", DEFAULT_GEOMETRY))
     try:
         if sha256_file(args.problem) != problem_digest or sha256_file(args.solution) != solution_digest:
             return _fail("input_changed_during_verify")
@@ -379,6 +384,7 @@ def _cmd_verify(args: argparse.Namespace) -> int:
             "solution": str(args.solution),
             "solution_sha256": solution_digest,
             "reported_converged": output.reported_converged,
+            "geometry_preflight_mode": geometry_preflight_mode(problem, getattr(args, "geometry", DEFAULT_GEOMETRY)),
             "independent_check": check.to_dict(),
         }
     )
@@ -442,6 +448,9 @@ def _add_fem_commands(fem_sub: Any) -> None:
     p_vtu.add_argument("--solution", required=True)
     p_vtu.add_argument("--out", required=True)
     p_vtu.add_argument("--state", type=int, default=None, help="Zero-based load state; default final.")
+    for parser in (p_so, p_ve, p_im, p_vtu):
+        parser.add_argument("--geometry", choices=GEOMETRY_CHOICES, default=DEFAULT_GEOMETRY,
+                            help="portable (default) or native (explicit local build, experimental).")
 
 
 def add_fem_subparser(subparsers: Any) -> None:

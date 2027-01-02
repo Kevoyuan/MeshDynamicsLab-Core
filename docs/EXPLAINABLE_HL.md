@@ -23,7 +23,7 @@ The verify command recomputes median time reduction, per-mesh regression, RSS an
 - Human-readable mathematical arguments remain reviewable hypotheses, not formal proofs. Evidence of an invariant on tests is not universal correctness.
 - A local hash is tamper-evident relative to a retained freeze, not a trusted timestamp or a barrier preventing an agent from reading the holdout. Use access separation and retain locks externally before a prospective test. For a retrospective experiment, use chronology=retrospective.
 - The initial protocol checks cold geometry evidence and numerical report equality. Future solver optimization tasks need corresponding validated metrics and independent physical checks, not just blindly reuse geometry quality reports.
-- This is not yet a fully autonomous algorithm-search system or a proven advantage over an equal-budget ordinary coding agent. A future study should compare such agents under the same problem, budget, checker, hidden holdout and compute resources.
+- This is not yet a fully autonomous algorithm-search system or a proven advantage over an equal-budget ordinary coding agent. A small paired pilot has now compared two agents on matched kernels under a shared wall-clock cap. Both passed one of two tasks; the result does not establish XHL superiority (see below).
 
 The research demonstration uses the native BVH P0 candidate, retains the original frozen record, and declares the XHL wrapper record retrospective. It separates the contribution of the native tree traversal from early shared-vertex exclusion.
 
@@ -52,3 +52,7 @@ both candidates are fixed; `audit` recomputes all gates from the saved evidence.
 Equal wall-clock caps do not ensure equal token consumption, and two tasks do
 not establish statistical superiority. The runner is Linux-only (RSS via
 post-exec /proc/self/status VmHWM), requires reviewed candidate source, and does not auto-promote.
+
+## Paired pilot outcome
+
+Two Gmsh import kernels were tested with independent references and fresh inputs generated after both source candidates were frozen. The final cohort had 108/108 exact baseline/candidate trials. Median time reductions for exterior face extraction were 66.60% (ordinary) and 67.62% (XHL), both passing the performance gate. For nodal surface weights they were 14.11% and 16.11%, both below the 20% gate, so both candidates were rejected for that task. The first cohort's inherited RSS high-water floor was detected and its RSS qualification discarded before repeating with post-exec VmHWM; exactness results were retained. No candidate was automatically promoted. These are bounded Linux kernel measurements, not end-to-end FEM or equal-token results; the full raw historical pilot archive is not bundled in this source-only release.

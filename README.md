@@ -1,6 +1,14 @@
 # MeshDynamicsLab Core
 
-A deterministic nonlinear finite-element engineering preview. Offline heuristic learning helped discover numerical algorithms; the runtime is conventional NumPy/SciPy code. No API key, language model, trained checkpoint, commercial solver or company data is needed.
+A deterministic nonlinear finite-element engineering preview with **explainable heuristic learning (XHL)** for offline algorithm development. The runtime uses conventional numerical code (NumPy/SciPy, optional C++17 geometry and FP64 CUDA), not an LLM or neural surrogate. No API key, trained checkpoint, commercial solver or company data is needed.
+
+**What it does:** import a tetrahedral Gmsh mesh, check geometry, solve nonlinear static equilibrium, independently verify numerical results, and export VTU for engineering review. XHL records why candidate algorithms were accepted or rejected without changing physical accuracy requirements.
+
+[![Engineering CI](https://github.com/Kevoyuan/MeshDynamicsLab-Core/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Kevoyuan/MeshDynamicsLab-Core/actions/workflows/ci.yml)
+
+![Engineering preview: verified end-to-end FEM workflow and paired explainable heuristic learning pilot](docs/assets/native_xhl_preview/engineering-preview.png)
+
+*Measured synthetic workloads; the native-vs-portable and paired-agent comparisons have different baselines. Both agents passed one of two task gates.*
 
 ## Quick start
 
@@ -22,13 +30,13 @@ Open result.vtu in ParaView. Use Warp By Vector with displacement_m and factor 1
 
 On twelve synthetic meshes across four topology families: **108/108 verified solves, 3.30× median speedup vs conventional FEM consistent-tangent Newton, 2.10× vs tuned PyAMG 5.2.1** (10/12 faster; two large cases slightly slower). Maximum relative Core displacement difference 1.71e-9. All 13 equilibrium states were checked against the same-input verified Newton reference; unchanged numerical tolerances. This is solver-only timing, not a commercial solver benchmark or an industrial certification. [Protocol, locked mesh inputs, raw runs and replay instructions](docs/PUBLIC_MULTIMESH_BENCHMARK.md).
 
-A separate [GPU FP64 feasibility experiment](docs/GPU_FEASIBILITY.md) initially probed linear operators on an RTX 4070 SUPER. An optional lazy FP64 CUDA backend (`--backend auto|cuda`, default `cpu` with zero CuPy import) is integrated for the multilevel nonlinear path via explicit per-solve injection seams, alongside an opt-in experimental GPU-resident preconditioner variant (`--gpu-variant resident_precond`, default `spectral_resident`) that reduced `>50k` synthetic holdout solver times by 39.1% cold / 43.5% warm (matched full API 15.2% cold / 43.4% warm) vs `spectral_resident` across 6 disjoint meshes (72 GPU + 3 CPU ref trajectories / 975 states verified); see [CUDA FP64 backend guide, routing policy, measured evidence and limits](docs/GPU_BACKEND.md). Prior 13.7× GPU speedups at ~508k DOFs compare against MeshDynamicsLab Core CPU on synthetic coupons (not a commercial FEM benchmark), and the 1M-DOF Core CPU reference timed out at 2,460 s.
+The optional FP64 CUDA backend (`--backend cuda`, default CPU) supports an experimental resident preconditioner. On six disjoint synthetic meshes, it reduced >50k-DOF solver time by 39.1% cold / 43.5% warm vs the existing CUDA variant; equivalent full API reductions were 15.2% / 43.4%. 975 equilibrium states were verified. [GPU backend, baselines, timeouts and limits](docs/GPU_BACKEND.md).
 
 ## Measured engineering performance
 
 ![Measured results](docs/assets/engineering_pipeline_v08/engineering-performance-v2.png)
 
-The complete Gmsh-to-verified-VTU workflow showed 1.52× and 2.00× median cold speedup on 2,592 and 6,912 free DOF respectively against a conventional FEM consistent-tangent Newton baseline (fresh sparse CSC/COLAMD direct factorization with quadratic continuation); the 384-DOF task was slightly slower. At 6,912 free DOF the solver-only median was 8.41 → 2.69 s (3.13×); the 2.00× result includes import, independent verification and VTU readback. All 18 trajectories passed independent numerical and reference comparisons. Separate strict-geometry-only cold timings showed approximately 21% less validation time at 19,992 and 50,901 free DOF; 12 fresh meshes also had identical full quality reports. These are development diagnostics on synthetic cases, with different timing boundaries, not a commercial solver benchmark.
+The original full Gmsh-to-verified-VTU workflow achieved **1.52× and 2.00×** median cold speedup at 2,592 and 6,912 free DOF respectively vs conventional consistent-tangent Newton; the 384-DOF case was slightly slower. All 18 trajectories passed independent numerical and reference comparisons. At 6,912 free DOF, solver-only speedup was 3.13×. These timings cover distinct stages and must not be multiplied.
 
 - [Engineering pipeline benchmark and raw timing evidence](docs/ENGINEERING_PIPELINE_BENCHMARK.md)
 - [Geometric preflight optimization](docs/ENGINEERING_GEOMETRY_PREFLIGHT.md)
@@ -41,6 +49,38 @@ python scripts/benchmark_geometry_preflight.py --suite fixtures/geometry-dev --o
 python scripts/check_geometry_variant.py --out fresh-geometry.json
 ```
 
+## Native geometry preflight (opt-in)
+
+The C++17 BVH, exact topology reuse, and size-scoped memory layout accelerate strict geometry checks without changing the final intersection predicates or the FEM solver. Portable geometry remains the default.
+
+- **3.88× geometry-only speedup** on a synthetic 323,640 free-DOF mesh (65.79 → 16.95 s) for the accepted round-1 face-reuse candidate vs the original portable path; median 4.26× across four target meshes. [Round-3 evaluation](docs/HL_NIGHT_ROUND3.md).
+- **19.4% additional median peak RSS reduction** across three fresh large meshes for the final scoped mesh-direct layout vs the previously accepted resource route, with 4.8% median time reduction. [Round-6 acceptance](docs/HL_BVH_LAYOUT_ROUND6.md).
+- **24/24 matched complete CLI workflows passed** on Windows and Linux; displacement and reaction arrays agreed exactly between native and portable modes on each platform. For the 7,776 free-DOF coupon, native vs portable median full-workflow time was 11.80 vs 13.60 s (Linux) and 7.13 vs 9.23 s (Windows). These are separate comparisons, not cumulative speedups.
+
+![Large-mesh native BVH memory and performance, rounds 5–6](docs/assets/native_xhl_preview/native-layout-round6.png)
+
+*Historical research snapshot, before the integration and final CI. For the earlier large-mesh timing and rejected candidates, see the [rounds 1–4 report](docs/assets/native_xhl_preview/resource-routing-round4.png).*
+
+Build the optional native library in an editable source checkout with a GCC-compatible C++17 toolchain:
+
+```bash
+python -m pip install -e ".[test]"
+python scripts/build_native_aabb_research.py
+meshdynamics fem solve --problem problem.npz --out-dir run-native --geometry native
+```
+
+Use the same geometry flag during import, independent verification, and VTU export. The native path retains the portable sphere algorithm on small meshes; there is no silent fallback if the native library is required but unavailable. See the [native geometry guide](docs/NATIVE_GEOMETRY_PREVIEW.md) for all commands, Windows build details and the reproducible pipeline benchmark.
+
+## Explainable heuristic learning
+
+Instead of relying on the speed of generated code alone, XHL makes the experimental decision auditable:
+
+**Hypothesis → locked plan → candidate + ablation → independent holdout → verified evidence → review or reject**
+
+The deterministic CLI includes `hl plan`, `freeze`, `verify`, `explain`, `feedback`, and `compare`. It checks input/code hashes, named invariant tests and measured gates; a failed candidate never automatically replaces the incumbent. [Evidence contract and CLI guide](docs/EXPLAINABLE_HL.md).
+
+A controlled two-kernel pilot compared an ordinary coding agent with XHL under equal wall-clock caps. Both met the acceptance gates on one of two tasks; XHL provided an explicit hypothesis, ablation and rejection record, not a proven performance advantage or token saving. The [paired evaluator](scripts/compare_hl_agents.py) can generate new hidden test cases after candidate freeze. The full historical experiment archive is not bundled.
+
 ## Verification and limits
 
 Whole-node clamping, first-order tetrahedra, homogeneous isotropic compressible neo-Hookean material, reference-surface dead traction, nonlinear static equilibrium. Gmsh MSH 2.2 ASCII/binary and 4.1 (ASCII tested); explicit SI conversion; no contact, plasticity, dynamics, proprietary material calibration, or general industrial certification. A strict geometric/numerical check is required; outputs fail closed, do not overwrite existing files, and are hash-bound. The optional RSS watchdog samples memory, not an OS allocation quota. No proprietary inputs or commercial solver code/data are present.
@@ -49,6 +89,8 @@ Whole-node clamping, first-order tetrahedra, homogeneous isotropic compressible 
 python -m pip install ".[test]"
 python -m pytest
 ```
+
+Native preview CI on Windows and Linux at the Jan 2, 2027 merge passed **287 tests, 9 GPU tests skipped** per platform; all five CI jobs passed. This does not constitute GPU CI or industrial validation. [Verified CI run](https://github.com/Kevoyuan/MeshDynamicsLab-Core/actions/runs/53276752584).
 
 This source-only release retains the numerical engine and selected engineering tests. The original private historical experiment archive, prior Git history, trained checkpoints, and full optional historical GNN replay fixtures are not included. The old v0.7 qualification is not claimed as a new independent reproduction from this source snapshot.
 

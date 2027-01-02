@@ -37,8 +37,12 @@ Clang C++ driver, with no system compiler installation. Equivalent build:
 zig c++ -target x86_64-windows-gnu -O3 -std=c++17 -fno-fast-math -ffp-contract=off -shared src/meshdynamics/general_mesh_research/native/aabb.cpp -o src/meshdynamics/general_mesh_research/_native_aabb.dll
 ```
 
-The Windows native integration snapshot passed 285 tests (9 GPU skips),
-and the complete 12-run matched CLI workflow. The later XHL plan/feedback-only
-tests were executed on Linux, which passed 287 tests (9 GPU skips). A new
-two-platform native CI job is prepared; GitHub CI has not yet been executed for
-this unpushed release candidate.
+The native preview was merged in PR #4. The Windows MinGW-w64 build uses static compiler-runtime linking to avoid the missing `libwinpthread-1.dll` dependency. CI inspects the actual import table and explicitly loads the native ABI before running the numerical suite. [Post-merge CI](https://github.com/Kevoyuan/MeshDynamicsLab-Core/actions/runs/53276752584) passed all five jobs, including 287 tests (9 GPU skips) on each native platform.
+
+## Matched full-workflow benchmark
+
+```sh
+python scripts/benchmark_native_pipeline.py --out native-pipeline-benchmark --repeats 2
+```
+
+This script generates three synthetic coupon meshes, executes all four CLI stages in fresh processes for both modes, alternates mode order, independently verifies each solution and reads back VTU. It retains failed trials, per-stage logs, timing data and hashes. In the two-platform integration experiment, 24/24 workflows passed and within-platform displacement/reaction arrays were bit-identical across modes. At 7,776 free DOF the median complete workflow was 13.60 → 11.80 s on Linux and 9.23 → 7.13 s on Windows. These compare native vs portable geometry with the same solver, not a conventional Newton or GPU baseline. Timing is platform-specific; the script generates a new output directory rather than replacing an earlier result.

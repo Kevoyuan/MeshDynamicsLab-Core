@@ -86,5 +86,16 @@ jobs:
           python -m pip install -e ".[test]"
           g++ --version
           python scripts/build_native_aabb_research.py
+      - name: Inspect Windows native DLL imports
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $dll = "src/meshdynamics/general_mesh_research/_native_aabb.dll"
+          Get-Item $dll
+          $objdump = (g++ -print-prog-name=objdump)
+          & $objdump -p $dll | Select-String "DLL Name:"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Native ABI loading smoke
+        run: python -c "from meshdynamics.general_mesh_research.native_aabb import _load_native; assert _load_native().md_aabb_abi() == 1"
       - name: Independent geometry, engineering and XHL tests
         run: python -m pytest -o addopts="" -q
